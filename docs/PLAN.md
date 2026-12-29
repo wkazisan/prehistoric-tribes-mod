@@ -18,6 +18,8 @@ implemented yet.
    — a repeating loop, like the existing gathering jobs. The cook takes
    the deposited rice to the kitchen to cook. New field sprites in the
    original style.
+5. **Hut capacity 10.** One hut houses 10 villagers (was 4), designed so
+   it reads as a bigger home.
 
 ## Level changes
 
