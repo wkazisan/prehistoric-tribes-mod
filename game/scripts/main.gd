@@ -49,19 +49,71 @@ const BUILDINGS := {
 	"byre":{"label":"Byre","w":4,"h":3,"hp":[40,60,80],"cost":[15,5,0],"up":[20,10,0],"worker":3},
 	"low_chief":{"label":"Low Chief House","w":3,"h":3,"hp":[80,100,120],"cost":[30,25,0],"up":[25,20,0],"worker":4},
 }
+# Inside-slot capacity per level (original rec138 rows 0/1/2: armoury
+# 1/1/1, gym 2/4, hut 4/4, chief 2, kitchen 5/7, range 2/4, store 0,
+# disco 5/7, sanctuary 2/2, PIA 2/3, nursery 5, tower 2/2; L3 row is 0
+# except armoury). PLAN overrides: hut/chief/low-chief home = 10,
+# training = merged gym+range+PIA, new buildings labelled invented.
+# This is separate from rec80 worker-assignment cap ("worker" above).
+const INSIDE_CAP := {
+	"armoury":[1,1,1],"training":[6,7,7],"hut":[10,10,10],
+	"chief_hut":[10,10,10],"kitchen":[5,7,7],"store":[0,0,0],
+	"disco":[5,7,7],"sanctuary":[2,2,2],"nursery":[5,5,5],
+	"tower":[2,2,2],"church":[5,7,9],"shop":[3,5,7],"byre":[3,5,7],
+	"low_chief":[10,10,10],
+}
+# Building mood bonus per level (original rec138 rows 21/22/23).
+const MOOD_BONUS := {
+	"armoury":[-1,0,1],"training":[0,0,0],"hut":[0,2,0],
+	"chief_hut":[0,0,0],"kitchen":[0,2,0],"store":[0,0,0],
+	"disco":[2,3,0],"sanctuary":[0,1,0],"nursery":[0,0,0],
+	"tower":[0,1,0],"church":[1,2,3],"shop":[1,1,2],"byre":[0,0,0],
+	"low_chief":[0,1,1],
+}
+# Trap craft costs (original rec138 cols 20-22): net/spring/pit.
+const TRAP_COSTS := {"net":[10,0,0],"spring":[10,5,0],"pit":[5,10,0]}
+# Enemy weapon-stock timing per q (original rec277 axe, rec278
+# bone mace+tomahawk; 255 = effectively never). Tick = rec*1000/(1+3d).
+const REC277 := [255,255,20,255,15,15,10,15,15,15,15,15]
+const REC278 := [255,255,255,255,30,25,25,30,30,30,30,30]
+# Yearly max-HP change by age band (original rec97) and max-HP cap
+# (rec98): cap 99 to age 49, then falls; age 100 cap 0 = death.
+const AGE_HP_DELTA := [[12,3],[19,2],[29,1],[39,0],[55,-1],[60,-2],
+	[70,-3],[75,-4],[79,-5],[82,-6],[85,-7],[88,-8],[91,-9],[94,-10],
+	[96,-11],[98,-12],[100,-20]]
 const BUILD_ORDER := ["hut","chief_hut","low_chief","store","kitchen","armoury",
 	"training","tower","disco","sanctuary","nursery","church","shop","byre"]
 const SETUP_TYPE := {0:"armoury",1:"training",2:"hut",3:"chief_hut",4:"kitchen",
 	5:"training",6:"store",7:"disco",8:"sanctuary",9:"training",10:"nursery",11:"tower"}
 const WEAPONS := {
-	"club":{"cost":[5,0,0],"dmg":3,"range":14},"stone":{"cost":[0,1,0],"dmg":2,"range":90},
-	"spear":{"cost":[5,2,0],"dmg":5,"range":60},"stone axe":{"cost":[4,4,0],"dmg":6,"range":14},
-	"bone mace":{"cost":[5,0,3],"dmg":7,"range":14},"tomahawk":{"cost":[4,0,4],"dmg":6,"range":70},
+	"club":{"power":2,"cost":[5,0,0],"dmg":3,"range":14},"stone":{"cost":[0,5,0],"dmg":2,"range":90,"power":3},
+	"spear":{"power":4,"cost":[5,2,0],"dmg":5,"range":60},"stone axe":{"power":5,"cost":[4,4,0],"dmg":6,"range":14},
+	"bone mace":{"power":6,"cost":[5,0,3],"dmg":7,"range":14},"tomahawk":{"power":7,"cost":[4,0,4],"dmg":6,"range":70},
 	"bow":{"cost":[4,0,0],"dmg":5,"range":130},"shield":{"cost":[4,0,0],"dmg":1,"range":14},
 	"bone knife":{"cost":[0,0,2],"dmg":4,"range":14},"sling":{"cost":[1,1,0],"dmg":3,"range":110},
 	"torch":{"cost":[2,0,0],"dmg":3,"range":14},"bamboo spear":{"cost":[3,1,0],"dmg":5,"range":60},
 }
 const WAVE_TABLE := [[2,4],[2,4],[2,5],[0,0],[3,6],[3,7],[3,7],[3,7],[3,7],[3,7],[3,7],[3,7]]
+# Original rec102 weapon bonus (club,stone,spear,axe,bone mace,tomahawk);
+# PLAN weapons labelled invented. rec124 = skill table 0..9.
+const WEAPON_BONUS := {"club":1,"stone":1,"spear":2,"stone axe":3,"bone mace":5,
+	"tomahawk":3,"bow":2,"sling":1,"bamboo spear":2,"bone knife":2,"torch":1,"shield":0,"":0}
+const REC124 := [1,1,1,2,2,3,3,4,6,8]
+const THROWING := ["stone","spear","tomahawk","bow","sling","bamboo spear"]
+# Projectile gravity classes rec159=[25,30,40]; weapon->class mapping is
+# UNKNOWN in original, assigned by feel (invented): stone 25, spear/bamboo 30,
+# tomahawk/bow/sling 40.
+const PROJ_GRAVITY := {"stone":25,"spear":30,"bamboo spear":30,"tomahawk":40,"bow":40,"sling":40}
+const SKILL_NAMES := ["melee","throwing","labour","armourer","cook","dj","shaman","guard","scout"]
+const NODE_CAPS := [20,20,20,15,25]
+# Enemy AI tick seconds approx rec241 x10 ticks at 20 ticks/s, per q.
+const ENEMY_AI_TICK := [50.0,50.0,35.0,5.0,30.0,25.0,25.0,25.0,25.0,25.0,25.0,25.0]
+# Wave attacker skill cap per q (easy/hard), original PD0 table.
+const WAVE_SKILL_CAP := [[0,2],[1,3],[2,6],[0,0],[4,7],[5,9],[6,9],[5,8],[5,8],[4,7],[6,9],[6,9]]
+# Enemy build order (rec243 head: store,gym,range,kitchen,armoury,tower,tower;
+# gym/range/PIA merged to training per PLAN 12; rest incl. PLAN buildings).
+const ENEMY_BUILD_ORDER := ["store","training","training","kitchen","armoury","tower","tower",
+	"hut","hut","church","shop","byre","sanctuary","disco","nursery","hut","tower","low_chief","hut","store"]
 const RECIPES := ["plain rice","meat-rice","fish-rice","jungle fruit"]
 const NAMES_M := ["Uurka","Mog","Boro","Kala","Rok","Joro","Goro","Tuku","Babu","Duma",
 	"Koro","Pako","Rudo","Tamo","Vek","Zoro","Hanu","Miro","Sago","Turo"]
@@ -138,13 +190,27 @@ var minimap_dragging := false
 var drag_start := Vector2.ZERO
 var cam_start := Vector2.ZERO
 var next_id := 1
+var projectiles: Array = []      # {pos,from,to,t,flight,attacker,weapon,tribe}
+var damage_numbers: Array = []   # {pos,text,t}
+var wave_attacker_ids: Array = []
+var verdict_timer := -1.0
+var verdict_won := false
+var enemy_build_idx := [0,0,0]
+var enemy_build_timer := [8.0,8.0,8.0]
+var node_regen_acc := 0.0
+var carcass_acc := 0.0
+var level_animal := {"homes":0,"radius":8,"interval":40,"cap":0,"mix":[0,0,0,0,0]}
+var chief_hut_at_start := false
+var breed_cooldown := [0.0,0.0,0.0]  # original stock[18] 750 ticks
+var enemy_stock_stage := [0,0,0]     # rec277/278 weapon stock grants
+var objective_text := ""
 
 func _ready() -> void:
 	rng.seed = 2008
 	_load_settings()
 	_load_assets()
 	camera = Camera2D.new()
-	camera.zoom = Vector2(4,4)
+	camera.zoom = Vector2(3,3)
 	add_child(camera)
 	camera.make_current()
 	music_player = AudioStreamPlayer.new()
@@ -155,13 +221,16 @@ func _ready() -> void:
 	_play_music()
 	var args := OS.get_cmdline_user_args()
 	if "--screenshot" in args or "--shot-day" in args or "--shot-night" in args or "--shot-village" in args:
-		start_level(11)
-		_showcase()
+		var shot_level := 11
+		for a in args:
+			if a.begins_with("--shot-level="): shot_level = int(a.trim_prefix("--shot-level="))
+		start_level(shot_level)
+		if shot_level==11: _showcase()
 		if "--shot-night" in args:
 			sim_time = 140.0  # deep night in 180s day cycle
 			_refresh_hud()
 		if "--shot-village" in args:
-			camera.zoom = Vector2(4,4)
+			camera.zoom = Vector2(3,3)
 			_clamp_camera()
 		await get_tree().create_timer(2.0).timeout
 		var shot := "res://screenshot.png"
@@ -392,6 +461,7 @@ func _build_ui() -> void:
 	_btn(bar, "Shop", func(): _action_order("shop"))
 	_btn(bar, "Disco", func(): _action_order("disco"))
 	_btn(bar, "Bath", func(): _action_order("bath"))
+	_btn(bar, "Call Arms", func(): _call_to_arms())
 	_btn(bar, "Spell", func(): _cycle_spell())
 	_btn(bar, "Pause", func(): _toggle_pause_menu())
 	for c in bar.get_children():
@@ -428,11 +498,16 @@ func _build_ui() -> void:
 			bb.expand_icon = true
 			bb.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			bb.custom_minimum_size = Vector2(190,52)
-	var bridge_btn := _btn(bv, "Bridge (armoury worker)", func(): build_mode = "bridge"; _say("Click water for bridge"))
+	var bridge_btn := _btn(bv, "Bridge (5 wood, armoury worker)", func(): build_mode = "bridge"; _say("Click water for bridge"))
 	if new_tex.has("bridge"): bridge_btn.icon = new_tex["bridge"]; bridge_btn.expand_icon = true
-	var trap_btn := _btn(bv, "Tiger pit trap", func(): build_mode = "trap"; _say("Click jungle path for pit trap"))
+	var trap_btn := _btn(bv, "Tiger pit trap (5w 10s, worker places)", func(): build_mode = "trap"; _say("Click jungle path for pit trap"))
 	if new_tex.has("trap_pit"): trap_btn.icon = new_tex["trap_pit"]; trap_btn.expand_icon = true
 	_btn(bv, "Upgrade selected building", func(): _upgrade_selected())
+	_btn(bv, "Demolish selected building", func(): _demolish_selected())
+	_btn(bv, "Get out! (eject occupants)", func(): _get_out_selected())
+	_btn(bv, "Dismiss selected", func(): _dismiss_selected())
+	_btn(bv, "Back to work", func(): _back_to_work_selected())
+	_btn(bv, "Unload cargo at store", func(): _unload_selected())
 	_btn(bv, "Repair selected building", func(): _repair_selected())
 	_btn(bv, "Recipe: next", func(): _cycle_recipe())
 	_btn(bv, "Craft weapon: next", func(): _cycle_craft())
@@ -573,11 +648,16 @@ func start_level(idx: int) -> void:
 	captured = false
 	waves_survived = 0
 	wave_active = false
+	wave_attacker_ids.clear(); projectiles.clear(); damage_numbers.clear()
+	verdict_timer = -1.0; enemy_build_idx = [0,0,0]; enemy_build_timer = [8.0,8.0,8.0]
+	node_regen_acc = 0.0; carcass_acc = 0.0; chief_hut_at_start = false
+	breed_cooldown = [0.0,0.0,0.0]; enemy_stock_stage = [0,0,0]
+	level_animal = {"homes":0,"radius":8,"interval":40,"cap":0,"mix":[0,0,0,0,0]}
 	fish_dead_until = -1.0
 	villagers.clear(); animals.clear(); buildings.clear()
 	fields.clear(); graves.clear(); traps.clear(); nodes.clear(); bridges.clear()
 	selected_list.clear(); selected_building = -1; build_mode = ""; spell_mode = ""
-	stocks = [_new_stock(), _new_stock(), _new_stock()]
+	stocks = [_empty_stock(), _empty_stock(), _empty_stock()]
 	chief_id = [-1,-1,-1]
 	var lv: Dictionary = LEVELS[idx]
 	if int(lv["q"]) >= 0 and _load_original_level(int(lv["q"])):
@@ -586,18 +666,43 @@ func start_level(idx: int) -> void:
 		_generate_themed_map(str(lv.get("theme","kingdoms")))
 	_organic_terrain()
 	_finish_level_setup()
-	camera.zoom = Vector2(4,4)
+	camera.zoom = Vector2(3,3)
 	_clamp_camera()
 	_update_fog()
 	_refresh_minimap()
 	_refresh_hud()
-	_say("%s — %s" % [lv["name"], lv["kind"]])
+	chief_hut_at_start = _find_building(0,"chief_hut") >= 0
+	objective_text = _objective_for(idx)
+	_say("%s — %s. %s" % [lv["name"], lv["kind"], objective_text])
 	queue_redraw()
 
 func _new_stock() -> Dictionary:
 	return {"cooked":20,"food":60,"wood":120,"stone":80,"bones":20,"rice":20,
 		"fruit":20,"fish":10,"meat":10,"milk":0,"leather":0,"vines":0,"medicine":5,
 		"alcohol":0,"weapons":{"club":3,"spear":2}}
+
+func _empty_stock() -> Dictionary:
+	return {"cooked":0,"food":0,"wood":0,"stone":0,"bones":0,"rice":0,"fruit":0,
+		"fish":0,"meat":0,"milk":0,"leather":0,"vines":0,"medicine":0,"alcohol":0,"weapons":{}}
+
+func _stock_from_array(a: Array) -> Dictionary:
+	# Original stock index: 0 cooked,1 raw food,2 wood,3 stone,4 bones,
+	# 5..10 weapons club/stone/spear/stone axe/bone mace/tomahawk.
+	var s := _empty_stock()
+	if a.size() < 11: return s
+	s["cooked"]=int(a[0]); s["food"]=int(a[1]); s["wood"]=int(a[2])
+	s["stone"]=int(a[3]); s["bones"]=int(a[4])
+	var wn := ["club","stone","spear","stone axe","bone mace","tomahawk"]
+	for i in 6:
+		if int(a[5+i]) > 0: s["weapons"][wn[i]] = int(a[5+i])
+	return s
+
+func _objective_for(idx: int) -> String:
+	match idx:
+		0: return "Objective: build a Store, Kitchen and Hut."
+		3: return "Objective: capture the enemy land, then survive 10 waves."
+		11: return "Peaceful village: grow to 20 people with Church, Kitchen and Byre (free play until then)."
+		_: return "Objective: destroy all enemy buildings."
 
 func _hash2(x: int, y: int, salt: int = 0) -> int:
 	return absi((x*73856093) ^ (y*19349663) ^ (salt*83492791) ^ (x*y*2971215073))
@@ -661,6 +766,7 @@ func _organic_terrain() -> void:
 				if counts[c] > counts[best]: best = c
 			if best != cat and counts[best] >= 3 and _hash2(x,y,9) % 100 < 55:
 				tile_id[i] = _variant(best,x,y)
+	# Base pass only (no decor yet): shore sand, dirt patches, variants.
 	src = tile_id.duplicate()
 	for y in range(1,map_h-1):
 		for x in range(1,map_w-1):
@@ -674,44 +780,51 @@ func _organic_terrain() -> void:
 				if nc < 3: adj[nc] = true
 			var h := _hash2(x,y,21)
 			if cat == 0:
-				if adj[2]:
-					tile_id[i] = _variant(1,x,y)  # sandy shore by water
-				elif h % 9 == 0: tile_id[i] = 95 + h % 20   # flowers
-				elif h % 7 == 0: tile_id[i] = 76 + h % 19   # pebbles/dark patch
+				if adj[2]: tile_id[i] = _variant(1,x,y)  # sandy shore
 				elif _hash2(x/7,y/7,31) % 5 == 0 and h % 3 == 0:
 					tile_id[i] = _variant(1,x,y)  # dirt patch in grass
 				else: tile_id[i] = _variant(0,x,y)
 			elif cat == 1:
-				if adj[0] and h % 3 == 0: tile_id[i] = _variant(0,x,y)  # grass bites dirt edge
-				elif h % 6 == 0: tile_id[i] = 128 + h % 7     # dirt pebbles/texture
-				elif h % 11 == 0: tile_id[i] = 76 + h % 19    # dark patch
+				if adj[0] and h % 3 == 0: tile_id[i] = _variant(0,x,y)
 				else: tile_id[i] = _variant(1,x,y)
 			elif cat == 2:
-				if adj[0] or adj[1]: tile_id[i] = 166 + h % 7  # shore reeds edge
-				elif h % 29 == 0: tile_id[i] = 166 + h % 7     # reeds/lily
+				if adj[0] or adj[1]: tile_id[i] = 166 + h % 7  # shore reeds
+				elif h % 29 == 0: tile_id[i] = 166 + h % 7
 				else: tile_id[i] = _variant(2,x,y)
-
-	# Break straight rock/tree columns from 4x scaling: thin edges
-	# irregularly, scatter some back as grass/dirt.
+	# Rock pass (STONE-FIX B): cliff 41-62 stays cliff (cave 47 kept),
+	# stone 63-75/115-127 stays stone. Decor 76-114 is NOT rock and is
+	# never converted. Edge thinning 38% applies to cliff only;
+	# scattered stone/tree objects are not thinned or rewritten.
 	src = tile_id.duplicate()
 	for y in range(1,map_h-1):
 		for x in range(1,map_w-1):
 			var i := y*map_w+x
 			var id: int = src[i]
 			if protected[i]: continue
-			var is_rock := (id>=41 and id<=127)
-			var is_tree := (id>=180 and id<=231)
-			if not is_rock and not is_tree: continue
+			if id < 41 or id > 62: continue  # cliff/rock face only
 			var open_n := 0
 			for o in [Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]:
 				if _terrain_cat(src[(y+o.y)*map_w+x+o.x]) < 3: open_n += 1
 			var h := _hash2(x,y,43)
 			if open_n>=2 and h%100<38:
 				tile_id[i] = _variant(1 if h%3==0 else 0,x,y)
-			elif is_rock:
-				tile_id[i] = 63 + h % 13 if id<115 else 115 + h % 13
-			elif is_tree:
-				tile_id[i] = 183 + h % 49
+			elif id != 47:
+				tile_id[i] = 41 + h % 22
+				if tile_id[i] == 47: tile_id[i] = 48  # cave only where original
+	# Decor pass AFTER rock pass so flowers/pebbles survive (STONE-FIX B).
+	# Rates kept: flowers h%9, pebbles h%7 on grass; dirt pebbles h%6.
+	for y in range(1,map_h-1):
+		for x in range(1,map_w-1):
+			var i := y*map_w+x
+			var id: int = tile_id[i]
+			if id > 8 or protected[i]: continue
+			var h := _hash2(x,y,21)
+			if id <= 2:
+				if h % 9 == 0: tile_id[i] = 95 + h % 20
+				elif h % 7 == 0: tile_id[i] = 76 + h % 19
+			elif id >= 3 and id <= 5:
+				if h % 6 == 0: tile_id[i] = 128 + h % 7
+				elif h % 11 == 0: tile_id[i] = 76 + h % 19
 	# Dirt clearing around buildings, as original village ground.
 	for b in buildings:
 		var d: Dictionary = BUILDINGS[b["type"]]
@@ -721,6 +834,16 @@ func _organic_terrain() -> void:
 				var i := yy*map_w+xx
 				if _terrain_cat(tile_id[i])==0 and _hash2(xx,yy,53)%4!=0:
 					tile_id[i] = _variant(1,xx,yy)
+
+func _scatter_cells(x: int, y: int, id: int) -> Array:
+	# STONE-FIX A: K=4 point objects per original tile, one jittered cell
+	# per 2x2 quadrant of the 4x4 block (distinct, spacing >=2 mostly).
+	var cells: Array = []
+	for qy in 2:
+		for qx in 2:
+			var h := _hash2(x*2+qx, y*2+qy, id)
+			cells.append(Vector2i(x*SCALE+qx*2+(h%2), y*SCALE+qy*2+((h/2)%2)))
+	return cells
 
 func _load_original_level(q: int) -> bool:
 	var path := "res://assets_local/levels/q%d.json" % q
@@ -735,29 +858,78 @@ func _load_original_level(q: int) -> bool:
 	explored.resize(map_w * map_h)
 	explored.fill(0)
 	var tiles: Array = data["tiles"]
+	# Area terrain fills its 4x4 block; point objects (stone, decor,
+	# bush, trees, nodes) scatter K=4 (nodes K=2) over underlying base,
+	# so one original stone pile is no longer a 16-pile carpet.
+	var node_extra: Array = []
 	for y in oh:
 		for x in ow:
 			var id := int(tiles[y*ow+x])
-			# Directional boundary/shore tiles (9-40) become base terrain at
-			# 4x scale; _organic_terrain re-creates organic edges. Keeping
-			# them as 4x4 blocks made the checkerboard in playtest video.
 			if id >= 9 and id <= 28: id = 0
 			elif id >= 29 and id <= 40: id = 6
+			var base_cat := 0
+			if id >= 3 and id <= 5: base_cat = 1
+			elif id >= 6 and id <= 8: base_cat = 2
+			elif id >= 115 and id <= 134: base_cat = 1
+			elif id == 243: base_cat = 1
+			# Fill block with underlying base (cliff fills as itself).
 			for dy in SCALE:
 				for dx in SCALE:
+					var gx := x*SCALE+dx; var gy := y*SCALE+dy
+					tile_id[gy*map_w+gx] = id if (id>=41 and id<=62) else _variant(base_cat,gx,gy)
+			if id <= 8 or (id>=41 and id<=62):
+				continue
+			var cells := _scatter_cells(x,y,id)
+			if id >= 175 and id <= 179:
+				var c0: Vector2i = cells[0]
+				tile_id[c0.y*map_w+c0.x] = id
+				node_extra.append([x,y,id])  # second node offset below
+			elif id == 243:
+				var c1: Vector2i = cells[0]
+				tile_id[c1.y*map_w+c1.x] = 150  # blocked decor, one only
+			else:
+				# Stone/decor/bush/tree/reeds keep their own band/id.
+				for c in cells:
 					var nid := id
-					if id <= 8:
-						# Original load jitter, category-preserving: grass
-						# must stay grass, dirt dirt, water water.
-						nid = _variant(_terrain_cat(id), x*SCALE+dx, y*SCALE+dy)
-					tile_id[(y*SCALE+dy)*map_w + x*SCALE+dx] = nid
+					var h := _hash2(c.x,c.y,17)
+					if id>=63 and id<=75: nid = 63 + h%13
+					elif id>=115 and id<=127: nid = 115 + h%13
+					tile_id[c.y*map_w+c.x] = nid
+	# Node K=2: second copy offset >=6 tiles onto nearby unblocked base.
+	for ne in node_extra:
+		var ox := int(ne[0])*SCALE; var oy := int(ne[1])*SCALE; var nid2 := int(ne[2])
+		var placed := false
+		for r in range(6,26,2):
+			if placed: break
+			for a in 8:
+				var h := _hash2(ox+a,oy+r,nid2)
+				var gx := clampi(ox + int(round(cos(a*PI/4.0)*r)) + h%3-1, 1, map_w-2)
+				var gy := clampi(oy + int(round(sin(a*PI/4.0)*r)) + (h/3)%3-1, 1, map_h-2)
+				var cur: int = tile_id[gy*map_w+gx]
+				if cur <= 5:
+					tile_id[gy*map_w+gx] = nid2; placed = true; break
 	var setup: Dictionary = data.get("setup", {})
-	# Player carryover levels q1/q6: give a starting village (original carries over).
+	level_animal = {"homes":int(setup.get("animal_homes_rec202",0)),
+		"radius":int(setup.get("animal_radius_rec203",8)),
+		"interval":int(setup.get("animal_spawn_interval_rec204",40)),
+		"cap":int(setup.get("animal_cap_per_home_rec205",0)),
+		"mix":setup.get("animal_species_mix_rec265",[0,0,0,0,0])}
+	# Starting stock from level data (original table), not one big pile.
+	if bool(setup.get("stock_applied",false)):
+		stocks[0] = _stock_from_array(setup.get("player_stock",[]))
+		stocks[1] = _stock_from_array(setup.get("enemy_stock",[]))
+	else:
+		# Carryover levels q1/q6: stock skipped in original setup.
+		# Standalone entry (PLAN 1 all unlocked): player raw row,
+		# enemy huge table (invented fallback, labelled in FIX-V5).
+		stocks[0] = _stock_from_array(setup.get("player_stock_raw",[]))
+		stocks[1] = _stock_from_array([1000,2000,2000,2000,2000,2000,0,2000,0,0,0])
 	var has_player := false
 	for e in setup.get("villagers", []):
 		if int(e["tribe"]) == 0: has_player = true
+	var carry := {}
 	if not has_player:
-		_place_village(0, Vector2i(map_w/5, map_h/2), 12, true)
+		carry = _load_carryover(q)
 	for e in setup.get("buildings", []):
 		var tribe := int(e["tribe"])
 		if q == 11 and tribe == 1: continue  # peaceful village per plan
@@ -766,16 +938,68 @@ func _load_original_level(q: int) -> bool:
 	for e in setup.get("villagers", []):
 		var tribe := int(e["tribe"])
 		if q == 11 and tribe == 1: continue
-		_add_villager(tribe, _tile_center(int(e["x"])*SCALE+2, int(e["y"])*SCALE+2),
+		var v := _add_villager(tribe, _tile_center(int(e["x"])*SCALE+2, int(e["y"])*SCALE+2),
 			int(e.get("age",25)), bool(e.get("weapon_bit",false)))
+		_apply_profile_skills(v, int(e.get("skill_tier",1)), bool(e.get("skill_bonus_bit",false)))
+	if not has_player:
+		if not carry.is_empty():
+			_apply_carryover(carry)
+		else:
+			# Standalone fallback only: modest village, no forced town.
+			_place_village(0, Vector2i(map_w/5, map_h/2), 12, false)
 	for e in setup.get("animals", []):
 		_add_animal("tiger", _tile_center(int(e["x"])*SCALE, int(e["y"])*SCALE), -1)
 	if q == 3:
-		# Zisan design: 10 people, capture enemy land, defend 10 waves.
+		# Zisan design: exactly 10 people, capture enemy land, 10 waves.
 		while _count_tribe(0) < 10:
 			_add_villager(0, _village_center(0) + Vector2(rng.randf_range(-60,60), rng.randf_range(-40,40)), 24, true)
-		_say("Capture the enemy land, then survive 10 waves!")
 	return true
+
+func _apply_profile_skills(v: Dictionary, tier: int, bonus: bool) -> void:
+	# Spawn skills from setup profile tier (exact original mapping
+	# partly UNKNOWN; tier raises base, bonus adds one higher skill).
+	for name in SKILL_NAMES:
+		v["skills"][name] = clampi(tier-1 + rng.randi_range(0,2), 0, 10)
+	if bonus:
+		var name: String = SKILL_NAMES[rng.randi()%SKILL_NAMES.size()]
+		v["skills"][name] = clampi(int(v["skills"][name])+2, 0, 10)
+	v["skill"] = int(v["skills"]["labour"])
+
+func _save_carryover(from_q: int) -> void:
+	# Campaign carryover q0->q1, q5->q6: snapshot player tribe at win.
+	var pv: Array = []; var pb: Array = []
+	for v in villagers:
+		if v["tribe"]==0 and v["alive"]: pv.append(_ser(v))
+	for b in buildings:
+		if b["tribe"]==0 and b["hp"]>0: pb.append(_ser(b))
+	var data := {"from_q":from_q,"villagers":pv,"buildings":pb,"stock":_ser(stocks[0]),
+		"chief":chief_id[0],"next_id":next_id}
+	var f := FileAccess.open("user://carryover%d.json"%from_q, FileAccess.WRITE)
+	if f: f.store_string(JSON.stringify(data))
+
+func _load_carryover(q: int) -> Dictionary:
+	var from_q := 0 if q==1 else 5
+	var path := "user://carryover%d.json" % from_q
+	if not FileAccess.file_exists(path): return {}
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return data if data is Dictionary else {}
+
+func _apply_carryover(carry: Dictionary) -> void:
+	stocks[0] = carry.get("stock", stocks[0])
+	for bd in carry.get("buildings", []):
+		var b: Dictionary = bd.duplicate(true)
+		b["pos"] = _deser_pos(b["pos"])
+		b["tile"] = Vector2i(clampi(int(b["tile"][0]),1,map_w-6), clampi(int(b["tile"][1]),1,map_h-6))
+		b["id"] = next_id; next_id += 1
+		buildings.append(b)
+	for vd in carry.get("villagers", []):
+		var v: Dictionary = vd.duplicate(true)
+		for k in ["pos","target","target_pos","home"]:
+			v[k] = _deser_pos(v[k])
+		v["id"] = next_id; next_id += 1
+		v["inside"] = -1; v["task"] = "idle"; v["state"] = "idle"
+		if not v.has("skills"): v["skills"] = _new_skills(2)
+		villagers.append(v)
 
 func _generate_themed_map(theme: String) -> void:
 	map_w = 320; map_h = 320
@@ -798,16 +1022,34 @@ func _generate_themed_map(theme: String) -> void:
 				id = _variant(2,x,y)
 			elif n < -0.45: id = _variant(2,x,y)
 			elif n + float(_hash2(x,y,5)%21-10)*0.004 < -0.36: id = _variant(1,x,y)
-			elif forest.get_noise_2d(x,y) > (0.05 if theme=="tiger" else 0.30):
+			elif forest.get_noise_2d(x,y) > (0.05 if theme=="tiger" else 0.30) and _hash2(x,y,7) % 3 != 0:
 				id = 183 + _hash2(x,y,7) % 49
-			elif n > 0.58: id = 63 + _hash2(x,y,11) % 13
+			elif n > 0.72: id = 41 + _hash2(x,y,11) % 22  # cliff high ground
+			elif n > 0.58 and _hash2(x,y,11) % 4 == 0: id = 63 + _hash2(x,y,11) % 13
 			elif _hash2(x,y,13) % 23 == 0: id = 95 + _hash2(x,y,13) % 20
 			tile_id[y*map_w+x] = id
-	# Resource nodes sprinkled like original spawn tiles.
-	for i in 260:
-		var x := rng.randi_range(4,map_w-5); var y := rng.randi_range(4,map_h-5)
-		if not _blocked_tile(x,y):
-			tile_id[y*map_w+x] = [175,176,175,176][i%4]
+	# Resource nodes: 320, mix berry/mushroom/fish/meat/bone, spacing 5.
+	var node_mix: Array = []
+	for i in 112: node_mix.append(175)
+	for i in 96: node_mix.append(176)
+	for i in 48: node_mix.append(177)
+	for i in 32: node_mix.append(178)
+	for i in 32: node_mix.append(179)
+	var placed_nodes: Array = []
+	for nid in node_mix:
+		for attempt in 40:
+			var x := rng.randi_range(4,map_w-5); var y := rng.randi_range(4,map_h-5)
+			if _blocked_tile(x,y): continue
+			var ok := true
+			for pn in placed_nodes:
+				if abs(pn.x-x)<5 and abs(pn.y-y)<5: ok=false; break
+			if ok:
+				tile_id[y*map_w+x] = nid
+				placed_nodes.append(Vector2i(x,y))
+				break
+	# Themed maps are new content (PLAN 34): invented starting stock.
+	stocks = [_new_stock(), _new_stock(), _new_stock()]
+	level_animal = {"homes":2,"radius":8,"interval":35,"cap":4,"mix":[2,2,1,1,0]}
 	_place_village(0, Vector2i(map_w/6, map_h/2), 16, true)
 	if theme != "cattle":
 		_place_village(1, Vector2i(map_w*5/6, map_h/2), 16, true)
@@ -815,6 +1057,13 @@ func _generate_themed_map(theme: String) -> void:
 		_place_village(1, Vector2i(map_w*5/6, map_h/2), 14, true)
 	if theme == "brothers":
 		_place_village(2, Vector2i(map_w/2, map_h/6), 14, true)
+	for tribe in [0,1,2]:
+		if _count_tribe(tribe)==0: continue
+		var c := _village_center(tribe)
+		for kind in ["cow","cow","buffalo","goat","goat","goat"]:
+			_add_animal(kind, c+Vector2(rng.randf_range(-120,120), rng.randf_range(50,110)), tribe)
+		for i in 4:
+			fields.append({"pos":c+Vector2(-140+i*26, 90),"stage":rng.randf_range(0.2,0.9),"tribe":tribe,"cursed":false})
 	if theme == "ruins":
 		for i in 8:
 			_add_building(["hut","store","kitchen","tower"][i%4], -1,
@@ -851,37 +1100,25 @@ func _clear_area(c: Vector2i, r: int) -> void:
 				tile_id[y*map_w+x] = _variant(0,x,y)
 
 func _finish_level_setup() -> void:
+	# No forced full town: buildings/livestock/rice are buildable and
+	# enemy-AI goals (PLAN systems exist, not pre-built free). Roles
+	# only where the building exists; wild animals from level data.
 	_register_nodes()
-	# Every tribe gets same systems: church/shop/byre/sanctuary/kitchen if missing,
-	# livestock, rice fields, roles, chief + low-chief zamindari base.
 	for tribe in [0,1,2]:
-		if _count_tribe(tribe) == 0: continue
-		var c := _village_center(tribe)
-		for need in ["church","shop","byre","sanctuary","kitchen","store","armoury","training","disco","nursery"]:
-			if _find_building(tribe, need) < 0:
-				var off := Vector2i(rng.randi_range(-22,22), rng.randi_range(-18,18))
-				var t := _world_to_tile(c) + off
-				_clear_area(t, 5)
-				_add_building(need, tribe, t, 1, true)
-		# Zamindari: low chief house + huts + people, offset from main base.
-		if _find_building(tribe, "low_chief") < 0:
-			var lt := _world_to_tile(c) + Vector2i(34 if tribe==0 else -38, 26)
-			lt.x = clampi(lt.x, 4, map_w-8); lt.y = clampi(lt.y, 4, map_h-8)
-			_clear_area(lt, 14)
-			_add_building("low_chief", tribe, lt, 1, true)
-			_add_building("hut", tribe, lt+Vector2i(5,0), 1, true)
-			_add_building("store", tribe, lt+Vector2i(-5,2), 1, true)
-			for i in 6:
-				_add_villager(tribe, _tile_center(lt.x,lt.y)+Vector2(rng.randf_range(-50,50),rng.randf_range(-35,35)), rng.randi_range(16,40), i%3==0)
-		for kind in ["cow","cow","buffalo","goat","goat","goat"]:
-			_add_animal(kind, c+Vector2(rng.randf_range(-120,120), rng.randf_range(50,110)), tribe)
-		for i in 4:
-			fields.append({"pos":c+Vector2(-140+i*26, 90),"stage":rng.randf_range(0.2,0.9),"tribe":tribe,"cursed":false})
-		_assign_roles(tribe)
-	# Wild animals respawn homes in jungle.
-	for i in 18:
-		var p := _random_land()
-		_add_animal(["deer","boar","deer","boar","tiger"][i%5], p, -1)
+		if _count_tribe(tribe) > 0:
+			_assign_roles(tribe)
+	var mix: Array = level_animal.get("mix",[0,0,0,0,0])
+	var cap_total := int(level_animal.get("homes",0)) * int(level_animal.get("cap",0))
+	var species := ["deer","boar","tiger","saber","small"]
+	var bag: Array = []
+	for i in mini(5,mix.size()):
+		for j in int(mix[i]): bag.append(species[i])
+	var existing_wild := 0
+	for a in animals:
+		if a["tribe"]==-1: existing_wild += 1
+	if not bag.is_empty():
+		for i in maxi(0, cap_total-existing_wild):
+			_add_animal(bag[i%bag.size()], _random_land(), -1)
 	camera.position = _village_center(0)
 	_clamp_camera()
 
@@ -899,23 +1136,27 @@ func _assign_roles(tribe: int) -> void:
 	for v in villagers:
 		if v["tribe"]==tribe and v["age"]>=14: adults.append(v)
 	if adults.is_empty(): return
-	# Chief: oldest strong adult; chief child inherits later.
 	var chief: Dictionary = adults[0]
 	for v in adults:
 		if v["age"] > chief["age"]: chief = v
 	chief["role"] = "chief"; chief["chief_child"] = true
 	chief_id[tribe] = chief["id"]
-	var roles := ["cook","father","shaman","shaman_helper","herdsman","armourer","dj","guard","scout"]
-	for i in roles.size():
-		if i+1 < adults.size():
-			var v: Dictionary = adults[(i+1) % adults.size()]
-			if v["role"] == "villager":
-				v["role"] = roles[i]
-	# Low chief for zamindari.
-	for v in adults:
-		if v["role"]=="villager":
-			v["role"] = "low_chief"; break
-	# Marry some adults so families exist from start.
+	# Slot-0 roles only where that building already exists.
+	var role_building := [["cook","kitchen"],["father","church"],["shaman","sanctuary"],
+		["herdsman","byre"],["armourer","armoury"],["dj","disco"],["guard","tower"],["scout","training"]]
+	var ai := 1
+	for rb in role_building:
+		if _find_building(tribe, rb[1]) < 0: continue
+		while ai < adults.size() and adults[ai]["role"] != "villager": ai += 1
+		if ai >= adults.size(): break
+		adults[ai]["role"] = rb[0]; ai += 1
+	if _find_building(tribe,"sanctuary")>=0:
+		while ai < adults.size() and adults[ai]["role"] != "villager": ai += 1
+		if ai < adults.size(): adults[ai]["role"] = "shaman_helper"; ai += 1
+	if _find_building(tribe,"low_chief")>=0:
+		for v in adults:
+			if v["role"]=="villager":
+				v["role"] = "low_chief"; break
 	var males: Array = []; var females: Array = []
 	for v in adults:
 		if v["role"] in ["father"]: continue
@@ -981,6 +1222,22 @@ func _add_building(bname: String, tribe: int, tile: Vector2i, lvl: int, done: bo
 	next_id += 1
 	return buildings.size()-1
 
+func _new_skills(base: int = 1) -> Dictionary:
+	var d := {}
+	for name in SKILL_NAMES:
+		d[name] = clampi(base-1 + rng.randi_range(0,2), 0, 10)
+	return d
+
+func _skill(v: Dictionary, name: String) -> int:
+	if not v.has("skills") or not (v["skills"] is Dictionary):
+		v["skills"] = _new_skills(2)
+	return int(v["skills"].get(name,0))
+
+func _set_skill(v: Dictionary, name: String, val: int) -> void:
+	if not v.has("skills"): v["skills"] = _new_skills(2)
+	v["skills"][name] = clampi(val,0,10)
+	v["skill"] = int(v["skills"].get("labour",0))
+
 func _add_villager(tribe: int, pos: Vector2, age: int, armed: bool) -> Dictionary:
 	var gender := "M" if rng.randf()<0.5 else "F"
 	var v := {"id":next_id,"tribe":tribe,"pos":pos,"target":pos,"task":"idle",
@@ -988,10 +1245,14 @@ func _add_villager(tribe: int, pos: Vector2, age: int, armed: bool) -> Dictionar
 		"gender":gender,"age":float(age),"skin":"white" if rng.randf()<0.5 else "black",
 		"hp":60.0+age,"max_hp":60.0+age,"mood":75.0,"hunger":80.0,"tired":80.0,
 		"role":"villager","weapon":"spear" if armed else "","shield":false,
-		"skill":rng.randi_range(1,4),"cargo":"","cargo_n":0,"spouse":-1,"spouses":[],
+		"skill":1,"skills":_new_skills(2),"cargo":"","cargo_n":0,"spouse":-1,"spouses":[],
+		"player_order":false,"prev_task":"","prev_pos":pos,"prev_target":-1,"prev_repeat":"",
+		"gather_pos":pos,"gather_tile":[-1,-1],"slot":-1,
 		"family":rng.randi_range(1,8),"home_id":-1,"inside":-1,"disease":"","disease_t":0.0,"pregnant":0.0,
+		"disease_counter":0.0,"protect_until":-1.0,"age_int":age,"hp_regen_acc":0.0,"disco_drank":false,
 		"dir":2,"walk":0.0,"alive":true,"chief_child":false,"friend":-1,"pride":0.0,
 		"target_id":-1,"target_pos":pos,"repeat":"","home":pos,"cooldown":0.0}
+	v["skill"] = int(v["skills"]["labour"])
 	next_id += 1
 	villagers.append(v)
 	return v
@@ -1016,24 +1277,48 @@ func _marry(a: Dictionary, b: Dictionary, ceremony: bool) -> void:
 		var church := _find_building(a["tribe"], "church")
 		var p: Vector2 = buildings[church]["pos"] if church>=0 else a["pos"]
 		_set_task(a,"wedding",p); _set_task(b,"wedding",p)
+		# Guests: idle family only, up to church inside capacity;
+		# never pull workers/player-ordered villagers off their jobs.
+		var cap := 10
+		if church>=0:
+			cap = INSIDE_CAP["church"][clampi(int(buildings[church]["level"]),1,3)-1]
+		var guests := 0
 		for v in villagers:
-			if v["tribe"]==a["tribe"] and v["alive"] and (v["family"]==a["family"] or v["task"]=="idle"):
+			if guests>=cap: break
+			if v["tribe"]==a["tribe"] and v["alive"] and v["family"]==a["family"] \
+					and v["task"]=="idle" and not v.get("player_order",false):
 				_set_task(v,"wedding",p+Vector2(rng.randf_range(-50,50),rng.randf_range(-30,30)))
+				guests += 1
 		if a["tribe"]==0: _say("%s married %s" % [a["name"],b["name"]])
 
 # ---------------------------------------------------------------- orders
-func _set_task(v: Dictionary, task: String, pos: Vector2, target_id: int = -1) -> void:
+func _set_task(v: Dictionary, task: String, pos: Vector2, target_id: int = -1, source: String = "auto") -> void:
 	if not v["alive"]: return
-	if v["mood"] < 10.0 and task not in ["eat","sleep","disco","idle"]:
+	# Original: mood<10 refuses PLAYER orders only; flee/enemy/drum/
+	# autonomous tasks are never blocked. Call-to-arms uses source
+	# "arms" and also bypasses.
+	if source == "player" and v["mood"] < 10.0 and task not in ["eat","sleep","disco","idle"]:
 		if v["tribe"]==0: _say(v["name"] + " refuses: mood too low")
 		return
 	v["task"] = task
 	v["inside"] = -1
+	v["slot"] = -1
 	v["target_pos"] = pos
 	v["target"] = pos
 	v["target_id"] = target_id
 	v["state"] = "go"
 	v["timer"] = 0.0
+	v["player_order"] = source == "player"
+
+func _call_to_arms() -> void:
+	# Original call to arms/form up: breaks mood refusal.
+	var c := _village_center(0)
+	var n := 0
+	for v in villagers:
+		if v["alive"] and v["tribe"]==0 and v["age"]>=14 and v["weapon"]!="":
+			_set_task(v,"move",c+Vector2((n%6-2.5)*22,(n/6)*18),-1,"arms")
+			n += 1
+	_say("Call to arms! %d armed villagers gather." % n)
 
 func _selected_villagers() -> Array:
 	var out: Array = []
@@ -1063,7 +1348,11 @@ func _home_for(v: Dictionary) -> Dictionary:
 	var cur := _building_by_id(int(v.get("home_id",-1)))
 	if not cur.is_empty() and cur["hp"]>0 and cur["tribe"]==v["tribe"]:
 		return cur
-	var want := "chief_hut" if v["role"]=="chief" else "hut"
+	var want := "hut"
+	if v["role"]=="chief": want = "chief_hut"
+	elif v["spouse"]>=0:
+		var sp := _villager_by_id(int(v["spouse"]))
+		if not sp.is_empty() and sp["role"]=="chief": want = "chief_hut"
 	var best := {}; var best_n := 999
 	for b in buildings:
 		if b["tribe"]!=v["tribe"] or b["hp"]<=0 or not b["built"]: continue
@@ -1096,48 +1385,68 @@ func _action_order(action: String) -> void:
 		_say("Select villagers first")
 		return
 	for v in sel:
+		if v["age"]<12 and action not in ["bath"]:
+			_say(v["name"]+" is a child, cannot work"); continue
 		match action:
-			"food","wood","stone":
+			"food","wood","stone","fish","meat","bones":
 				var p := _find_resource(v["pos"], action)
-				_set_task(v, action, p)
+				if not p.is_finite():
+					_say("No "+action+" found nearby"); continue
+				_set_task(v, action, p, -1, "player")
 				v["repeat"] = action
+				v["gather_pos"] = p
+				var gt := _world_to_tile(p); v["gather_tile"] = [gt.x,gt.y]
 			"rice":
 				v["role"] = "farmer"
-				_set_task(v,"rice",_nearest_field(v))
+				_set_task(v,"rice",_nearest_field(v),-1,"player")
 				v["repeat"] = "rice"
 			"hunt":
 				var a := _nearest_animal(v["pos"], -1)
-				if not a.is_empty(): _set_task(v,"hunt",a["pos"],a["id"])
+				if not a.is_empty(): _set_task(v,"hunt",a["pos"],a["id"],"player")
 			"train":
 				var b := _nearest_building(0,"training",v["pos"])
-				if not b.is_empty(): _set_task(v,"train",b["pos"],b["id"])
+				if not b.is_empty(): _assign_worker(v,b)
 			"scout":
-				v["role"]="scout"; _set_task(v,"scout",_village_center(0))
+				v["role"]="scout"; _set_task(v,"scout",_village_center(0),-1,"player")
 			"guard":
-				v["role"]="guard"; _set_task(v,"guard",v["pos"])
+				v["role"]="guard"; _set_task(v,"guard",v["pos"],-1,"player")
 			"marry":
 				_try_marry(v)
-			"pray":
-				var b := _nearest_building(0,"church",v["pos"])
-				if not b.is_empty(): _set_task(v,"pray",b["pos"],b["id"])
-			"shop":
-				var b := _nearest_building(0,"shop",v["pos"])
-				if not b.is_empty(): _set_task(v,"shop",b["pos"],b["id"])
-			"disco":
-				var b := _nearest_building(0,"disco",v["pos"])
-				if not b.is_empty(): _set_task(v,"disco",b["pos"],b["id"])
+			"pray","shop","disco":
+				var bname: String = {"pray":"church","shop":"shop","disco":"disco"}[action]
+				var b := _nearest_building(0,bname,v["pos"])
+				if not b.is_empty(): _assign_worker(v,b)
+				else: _say("No "+bname+" built yet")
 			"bath":
-				_set_task(v,"bath",_nearest_water(v["pos"]))
+				_set_task(v,"bath",_nearest_water(v["pos"]),-1,"player")
 	_refresh_hud()
 
 func _try_marry(v: Dictionary) -> bool:
 	if v["age"] < 14 or v["role"]=="father": return false
+	# Fundamental rules: mood<10 refuses (original), a home hut with
+	# space must exist, and where a Church stands the Father (slot-0
+	# church worker) performs the marriage (PLAN church/Father).
+	if v["mood"] < 10.0:
+		if v["tribe"]==0: _say(v["name"]+" refuses marriage: mood too low")
+		return false
+	if _home_for(v).is_empty():
+		if v["tribe"]==0: _say("No hut with space for a new family")
+		return false
+	if _find_building(v["tribe"],"church")>=0:
+		var has_father := false
+		for o in villagers:
+			if o["alive"] and o["tribe"]==v["tribe"] and o["role"]=="father":
+				has_father = true; break
+		if not has_father:
+			if v["tribe"]==0: _say("Assign a Father to the Church first")
+			return false
 	if v["gender"]=="M" and v["spouses"].size()>=3: return false
 	if v["gender"]=="F" and v["spouses"].size()>=1: return false
 	var best := {}; var bd := 1e18
 	for o in villagers:
 		if o["tribe"]!=v["tribe"] or not o["alive"] or o["id"]==v["id"]: continue
 		if o["gender"]==v["gender"] or o["age"]<14 or o["role"]=="father": continue
+		if o["mood"] < 10.0: continue  # partner must not be refusing
 		if o["gender"]=="F" and o["spouses"].size()>=1: continue
 		if o["gender"]=="M" and o["spouses"].size()>=3: continue
 		var d: float = v["pos"].distance_squared_to(o["pos"])
@@ -1147,8 +1456,9 @@ func _try_marry(v: Dictionary) -> bool:
 	return true
 
 func _find_resource(pos: Vector2, kind: String) -> Vector2:
+	# Returns Vector2.INF when nothing exists: no gathering from thin air.
 	var t := _world_to_tile(pos)
-	var best := pos; var bd := 1e18
+	var best := Vector2.INF; var bd := 1e18
 	for y in range(maxi(1,t.y-90), mini(map_h-1,t.y+90)):
 		for x in range(maxi(1,t.x-90), mini(map_w-1,t.x+90)):
 			var id: int = tile_id[y*map_w+x]
@@ -1156,6 +1466,9 @@ func _find_resource(pos: Vector2, kind: String) -> Vector2:
 			if kind=="wood": ok = id>=180 and id<=231
 			elif kind=="stone": ok = (id>=63 and id<=75) or (id>=115 and id<=127)
 			elif kind=="food": ok = id==175 or id==176
+			elif kind=="fish": ok = id==177
+			elif kind=="meat": ok = id==178
+			elif kind=="bones": ok = id==179
 			if ok:
 				var p := _tile_center(x,y)
 				var d := pos.distance_squared_to(p)
@@ -1206,7 +1519,9 @@ func _cycle_craft() -> void:
 		_say("Select an armoury first"); return
 	var keys := WEAPONS.keys()
 	b["craft"] = keys[(keys.find(b["craft"])+1)%keys.size()]
-	_say("Craft: " + str(b["craft"]))
+	var wd: Dictionary = WEAPONS[b["craft"]]
+	_say("Craft: %s (power %s, cost %dw %ds %db)" % [b["craft"],
+		str(wd.get("power","-")), wd["cost"][0], wd["cost"][1], wd["cost"][2]])
 
 func _selected_building_dict() -> Dictionary:
 	if selected_building>=0 and selected_building<buildings.size():
@@ -1219,10 +1534,63 @@ func _upgrade_selected() -> void:
 	if int(b["level"])>=3: _say("Already level 3"); return
 	var cost: Array = BUILDINGS[b["type"]]["up"]
 	if not _pay(0,cost): _say("Not enough wood/stone/bones"); return
-	b["level"] = int(b["level"])+1
-	b["max_hp"] = BUILDINGS[b["type"]]["hp"][int(b["level"])-1]
-	b["hp"] = b["max_hp"]
+	_upgrade_building(b)
 	_say("Upgraded to level %d" % b["level"])
+
+func _upgrade_building(b: Dictionary) -> void:
+	# Original upgrade work ejects occupants; HP is not refilled,
+	# it only gains the max-HP difference of the new level.
+	for o in villagers:
+		if int(o.get("inside",-1))==b["id"]:
+			o["inside"]=-1; o["slot"]=-1; o["task"]="idle"; o["state"]="idle"
+	var old_max: float = b["max_hp"]
+	b["level"] = int(b["level"])+1
+	b["max_hp"] = BUILDINGS[b["type"]]["hp"][clampi(int(b["level"]),1,3)-1]
+	b["hp"] = minf(b["max_hp"], b["hp"] + (b["max_hp"]-old_max))
+
+func _demolish_selected() -> void:
+	# Original command: demolish (no refund proven).
+	var b := _selected_building_dict()
+	if b.is_empty() or b["tribe"]!=0: _say("Select your building"); return
+	_destroy_building(b, {"tribe":0,"name":"","id":-1})
+	_say(BUILDINGS[b["type"]]["label"]+" demolished")
+
+func _get_out_selected() -> void:
+	# Original command: get out! — eject everyone inside.
+	var b := _selected_building_dict()
+	if b.is_empty(): _say("Select a building"); return
+	var n := 0
+	for o in villagers:
+		if int(o.get("inside",-1))==b["id"]:
+			o["inside"]=-1; o["slot"]=-1; o["task"]="idle"; o["state"]="idle"; n+=1
+	_say("%d villagers came out" % n)
+
+func _dismiss_selected() -> void:
+	# Original command: dismiss — selected stop work and stand idle.
+	for v in _selected_villagers():
+		v["task"]="idle"; v["state"]="idle"; v["inside"]=-1; v["slot"]=-1
+		v["repeat"]=""; v["player_order"]=false
+	_say("Dismissed")
+
+func _back_to_work_selected() -> void:
+	# Original command: back to work — resume role/repeat task.
+	for v in _selected_villagers():
+		if str(v.get("repeat",""))!="":
+			var p := _find_resource(v["pos"], v["repeat"])
+			if p.is_finite():
+				_set_task(v,v["repeat"],p,-1,"player")
+				v["gather_pos"]=p
+				var gt := _world_to_tile(p); v["gather_tile"]=[gt.x,gt.y]
+				continue
+		_resume_role(v)
+	_say("Back to work")
+
+func _unload_selected() -> void:
+	# Original command: unload — carry cargo to the store.
+	for v in _selected_villagers():
+		if str(v.get("cargo",""))!="" and int(v.get("cargo_n",0))>0:
+			_go_deposit(v)
+	_say("Unloading at store")
 
 func _repair_selected() -> void:
 	var b := _selected_building_dict()
@@ -1239,87 +1607,162 @@ func _pay(tribe: int, cost: Array) -> bool:
 func _order_at(world: Vector2) -> void:
 	var sel := _selected_villagers()
 	if sel.is_empty(): return
-	# Spell target first.
 	if spell_mode != "":
 		_cast_spell(0, spell_mode, world)
 		spell_mode = ""
 		return
-	# Enemy villager / animal / building / resource tile / move.
-	var enemy := {}; var ed := 34.0
+	# Building clicked directly wins over a nearby animal/enemy;
+	# enemy/animal only when actually clicked on the sprite.
+	var bidx := _building_at(world)
+	var enemy := {}; var ed := 22.0
 	for v in villagers:
 		if v["alive"] and v["tribe"]!=0 and v["pos"].distance_to(world)<ed:
 			ed = v["pos"].distance_to(world); enemy=v
-	var animal := {}; var ad := 44.0
+	var animal := {}; var ad := 34.0
 	for a in animals:
-		# Click point is on the sprite body, above the feet position.
 		var d: float = (a["pos"]+Vector2(0,-10)).distance_to(world)
 		if a["alive"] and d<ad:
 			ad = d; animal=a
-	var bidx := _building_at(world)
 	var t := _world_to_tile(world)
 	var id: int = tile_id[t.y*map_w+t.x]
 	for k in sel.size():
 		var v: Dictionary = sel[k]
 		var off := Vector2((k%5)-2,(k/5)-1)*Vector2(14,10)
-		if not enemy.is_empty():
-			_set_task(v,"fight",enemy["pos"],enemy["id"])
-			if k==0: _say("Attack "+enemy["name"]+"!")
-		elif not animal.is_empty():
-			if animal["tribe"]==0 and animal["kind"] in ["cow","buffalo","goat"]:
-				_set_task(v,"slaughter",animal["pos"],animal["id"])
-			else:
-				_set_task(v,"hunt",animal["pos"],animal["id"])
-				if k==0: _say("Hunt the "+animal["kind"]+"!")
-		elif bidx>=0:
+		var child: bool = v["age"]<12
+		if bidx>=0 and enemy.is_empty() and animal.is_empty():
 			var b: Dictionary = buildings[bidx]
-			if b["tribe"]!=0 and b["tribe"]>=0:
-				_set_task(v,"fight",b["pos"],b["id"])
+			if child:
+				_set_task(v,"move",world+off,-1,"player"); continue
+			if b["tribe"]>0:
+				_set_task(v,"fight",b["pos"],b["id"],"player"); v["repeat"]=""
+			elif b["tribe"]<0:
+				_say("Neutral ruin — capture it by fighting nearby enemies first")
 			elif not b["built"]:
-				_set_task(v,"build",b["pos"],b["id"])
-			elif b["hp"]<b["max_hp"]*0.5:
-				_set_task(v,"repair",b["pos"],b["id"])
+				_set_task(v,"build",b["pos"],b["id"],"player"); v["repeat"]=""
+			elif b["hp"]<b["max_hp"]*0.5 and v["role"] in ["villager","armourer","low_chief"]:
+				_set_task(v,"repair",b["pos"],b["id"],"player"); v["repeat"]=""
 			else:
 				_assign_worker(v,b)
+		elif not enemy.is_empty():
+			if child:
+				_say(v["name"]+" is a child, cannot fight"); continue
+			if enemy["age"]<12:
+				# Original task 107: carry enemy child, joins tribe.
+				_set_task(v,"carry",enemy["pos"],enemy["id"],"player")
+				if k==0: _say("Carry "+enemy["name"]+" to your village")
+			else:
+				_set_task(v,"fight",enemy["pos"],enemy["id"],"player")
+				if k==0: _say("Attack "+enemy["name"]+"!")
+			v["repeat"]=""
+		elif not animal.is_empty():
+			if child:
+				_say(v["name"]+" is a child, cannot hunt"); continue
+			if animal["tribe"]==0 and animal["kind"] in ["cow","buffalo","goat"]:
+				_set_task(v,"slaughter",animal["pos"],animal["id"],"player")
+			else:
+				_set_task(v,"hunt",animal["pos"],animal["id"],"player")
+				if k==0: _say("Hunt the "+animal["kind"]+"!")
+			v["repeat"]=""
+		elif child:
+			_set_task(v,"move",world+off,-1,"player"); v["repeat"]=""
 		elif id>=180 and id<=231:
-			_set_task(v,"wood",world); v["repeat"]="wood"
+			_set_task(v,"wood",world,-1,"player"); v["repeat"]="wood"
+			v["gather_pos"]=world; v["gather_tile"]=[t.x,t.y]
 		elif (id>=63 and id<=75) or (id>=115 and id<=127):
-			_set_task(v,"stone",world); v["repeat"]="stone"
+			_set_task(v,"stone",world,-1,"player"); v["repeat"]="stone"
+			v["gather_pos"]=world; v["gather_tile"]=[t.x,t.y]
 		elif id>=175 and id<=179:
-			_set_task(v,"food",world); v["repeat"]="food"
+			# Per node: 175/176 food, 177 fish, 178 meat, 179 bones.
+			var kind: String = ["food","food","fish","meat","bones"][id-175]
+			_set_task(v,kind,world,-1,"player"); v["repeat"]=kind
+			v["gather_pos"]=world; v["gather_tile"]=[t.x,t.y]
 		elif _is_water(t.x,t.y):
-			_set_task(v,"fish",world); v["repeat"]="fish"
+			_set_task(v,"fish",world,-1,"player"); v["repeat"]="fish"
+			v["gather_pos"]=world; v["gather_tile"]=[t.x,t.y]
 		else:
-			_set_task(v,"move",world+off); v["repeat"]=""
+			_set_task(v,"move",world+off,-1,"player"); v["repeat"]=""
+
+func _building_occupants(b: Dictionary, exclude_id: int = -1) -> int:
+	# Slot reservation: count inside + en-route to this building.
+	var n := 0
+	for o in villagers:
+		if not o["alive"] or o["id"]==exclude_id: continue
+		if int(o.get("inside",-1))==b["id"]:
+			n += 1
+		elif int(o.get("target_id",-1))==b["id"] and o["task"] in ["cook","craft","train","heal","pray","disco","shop","sleep","eat","guard","herd","story","deposit"]:
+			n += 1
+	return n
+
+func _slot_pos(b: Dictionary, slot: int) -> Vector2:
+	# Courtyard work slot inside the footprint; worker stays visible.
+	var d: Dictionary = BUILDINGS[b["type"]]
+	var cols := maxi(1,int(d["w"]))
+	var sx := slot % cols; var sy := (slot/cols) % maxi(1,int(d["h"]))
+	return Vector2((b["tile"].x+sx)*TILE_W+TILE_W*0.5, (b["tile"].y+sy)*TILE_H+TILE_H*0.7)
 
 func _assign_worker(v: Dictionary, b: Dictionary) -> void:
 	if v["age"]<12:
 		if v["tribe"]==0: _say(v["name"]+" is a child, cannot work")
 		return
-	var cap: int = BUILDINGS[b["type"]]["worker"]
-	var n := 0
-	for o in villagers:
-		if o!=v and o["alive"] and o["tribe"]==v["tribe"] and int(o.get("inside",-1))==b["id"]:
-			n += 1
-	if n>=cap and b["type"] not in ["hut","chief_hut","low_chief"]:
-		if v["tribe"]==0: _say(BUILDINGS[b["type"]]["label"]+" is full ("+str(cap)+" workers)")
+	if v["role"]=="chief":
+		if v["tribe"]==0: _say("The chief cannot be assigned as a worker")
 		return
+	if v["role"]=="father" and b["type"]!="church":
+		if v["tribe"]==0: _say("The Church Father only performs marriages")
+		return
+	if not b["built"]:
+		if v["tribe"]==0: _say(BUILDINGS[b["type"]]["label"]+" is not built yet")
+		return
+	var is_home: bool = b["type"] in ["hut","chief_hut","low_chief"]
+	# Capacity = min(rec80 worker cap, rec138 inside-slot cap);
+	# home = PLAN 10; store deposit uses worker cap (inside cap 0).
+	var cap: int = 10 if is_home else int(BUILDINGS[b["type"]]["worker"])
+	if not is_home and b["type"]!="store":
+		cap = mini(cap, INSIDE_CAP[b["type"]][clampi(int(b["level"]),1,3)-1])
+	var n := _building_occupants(b, int(v["id"]))
+	if n>=cap:
+		if v["tribe"]==0: _say(BUILDINGS[b["type"]]["label"]+" is full ("+str(cap)+" slots)")
+		return
+	var slot := n
+	var dest := _slot_pos(b, slot)
 	if v["tribe"]==0:
 		_say(v["name"]+" assigned to "+BUILDINGS[b["type"]]["label"])
+	# Slot-0 is the designated worker/role; others are helpers.
+	var slot0: bool = n==0
 	match b["type"]:
-		"kitchen": v["role"]="cook"; _set_task(v,"cook",b["pos"],b["id"])
-		"church": v["role"]="father"; _set_task(v,"pray",b["pos"],b["id"])
-		"sanctuary": v["role"]="shaman"; _set_task(v,"heal",b["pos"],b["id"])
-		"armoury": v["role"]="armourer"; _set_task(v,"craft",b["pos"],b["id"])
-		"disco": v["role"]="dj"; _set_task(v,"disco",b["pos"],b["id"])
-		"byre": v["role"]="herdsman"; _set_task(v,"herd",b["pos"],b["id"])
-		"training": _set_task(v,"train",b["pos"],b["id"])
-		"tower": v["role"]="guard"; _set_task(v,"guard",b["pos"],b["id"])
-		"shop": _set_task(v,"shop",b["pos"],b["id"])
+		"kitchen":
+			if slot0: v["role"]="cook"
+			_set_task(v,"cook",dest,b["id"],"player")
+		"church":
+			if slot0: v["role"]="father"
+			_set_task(v,"pray",dest,b["id"],"player")
+		"sanctuary":
+			if slot0: v["role"]="shaman"
+			elif v["role"]=="villager": v["role"]="shaman_helper"
+			_set_task(v,"heal",dest,b["id"],"player")
+		"armoury":
+			if slot0: v["role"]="armourer"
+			_set_task(v,"craft",dest,b["id"],"player")
+		"disco":
+			if slot0: v["role"]="dj"
+			_set_task(v,"disco",dest,b["id"],"player")
+		"byre":
+			if slot0: v["role"]="herdsman"
+			_set_task(v,"herd",dest,b["id"],"player")
+		"training": _set_task(v,"train",dest,b["id"],"player")
+		"tower":
+			if slot0: v["role"]="guard"
+			_set_task(v,"guard",dest,b["id"],"player")
+		"shop":
+			if slot0: v["role"]="shopkeeper"
+			_set_task(v,"shop",dest,b["id"],"player")
 		"hut","chief_hut","low_chief":
-			v["home_id"]=b["id"]; _set_task(v,"sleep",b["pos"],b["id"])
-		"store": _set_task(v,"deposit",b["pos"],b["id"])
-		"nursery": _set_task(v,"story",b["pos"],b["id"])
-		_: _set_task(v,"move",b["pos"],b["id"])
+			v["home_id"]=b["id"]; _set_task(v,"sleep",dest,b["id"],"player")
+		"store": _set_task(v,"deposit",dest,b["id"],"player")
+		"nursery": _set_task(v,"story",dest,b["id"],"player")
+		_: _set_task(v,"move",dest,b["id"],"player")
+	v["slot"] = slot
+	v["repeat"] = ""
 
 func _building_at(world: Vector2) -> int:
 	for i in buildings.size():
@@ -1350,24 +1793,35 @@ func _cast_spell(tribe: int, spell: String, world: Vector2) -> void:
 			for f in fields:
 				if f["pos"].distance_to(world)<90: f["cursed"]=true; f["stage"]=0.0
 		"baby magic":
+			# PLAN spell, fundamental rules still apply: married,
+			# age 14-44, mood>=75 (original breeding condition).
 			for v in villagers:
-				if v["tribe"]==tribe and v["gender"]=="F" and v["spouses"].size()>0 and v["pregnant"]<=0:
+				if v["tribe"]==tribe and v["gender"]=="F" and v["spouses"].size()>0 \
+						and v["pregnant"]<=0 and v["age"]>=14 and v["age"]<45 and v["mood"]>=75:
 					v["pregnant"]=0.8; break
 		"tree disease":
 			for v in villagers:
 				if v["alive"] and v["tribe"]!=tribe and v["pos"].distance_to(world)<40:
 					v["disease"]="tree"; v["disease_t"]=0.0
 		"heal":
+			# Original healing spell (task 94): +10 HP, one target.
+			var best := {}; var bd := 80.0
 			for v in villagers:
-				if v["tribe"]==tribe and v["pos"].distance_to(world)<80:
-					v["hp"]=minf(v["max_hp"],v["hp"]+25); v["disease"]=""
+				if v["alive"] and v["tribe"]==tribe and v["pos"].distance_to(world)<bd:
+					bd = v["pos"].distance_to(world); best = v
+			if not best.is_empty():
+				best["hp"]=minf(best["max_hp"],best["hp"]+10)
 		"defence":
+			# Original defence spell (task 95): cure + protection
+			# flag (immunity 120 ticks = 6s at 20 ticks/s) near point.
 			for v in villagers:
-				if v["tribe"]==tribe: v["disease"]=""
+				if v["alive"] and v["tribe"]==tribe and v["pos"].distance_to(world)<80:
+					v["disease"]=""; v["disease_counter"]=0.0
+					v["protect_until"]=sim_time+6.0
 		"love potion":
 			for v in villagers:
 				if v["tribe"]==tribe and v["pos"].distance_to(world)<60:
-					v["mood"]=99; _try_marry(v)
+					v["mood"]=99; _try_marry(v)  # love potion: mood 99 (original)
 		"disease":
 			for v in villagers:
 				if v["alive"] and v["tribe"]!=tribe and v["pos"].distance_to(world)<70:
@@ -1388,6 +1842,7 @@ func _process(delta: float) -> void:
 	level_elapsed += dt
 	_update_villagers(dt)
 	_update_animals(dt)
+	_update_projectiles(dt)
 	_update_world(dt)
 	for k in timers.keys():
 		timers[k] -= dt
@@ -1472,45 +1927,165 @@ func _move_towards(v: Dictionary, dest: Vector2, dt: float, speed: float = 42.0)
 			alt = Vector2(v["pos"].x, np.y); at = _world_to_tile(alt)
 			if not _blocked_tile(at.x,at.y): np = alt
 			else: np = v["pos"] + Vector2(-step.y, step.x)*0.7
+	# Final guard: never step into a building footprint (corner clip).
+	if not _building_block(np, dest).is_empty() and _building_block(v["pos"], dest).is_empty():
+		var fixed := false
+		for cand in [Vector2(np.x,v["pos"].y), Vector2(v["pos"].x,np.y),
+				v["pos"]+Vector2(-step.y,step.x), v["pos"]+Vector2(step.y,-step.x)]:
+			if _building_block(cand, dest).is_empty():
+				np = cand; fixed = true; break
+		if not fixed:
+			np = v["pos"]
 	v["dir"] = _dir_of(to)
 	v["walk"] += (np - v["pos"]).length()
 	v["pos"] = np
 	return v["pos"].distance_to(dest) < 9.0
 
 func _chief_near(v: Dictionary) -> bool:
+	# Within +-4 tiles on both axes of own chief (88x64 px preserved).
 	var chief := _villager_by_id(chief_id[v["tribe"]])
-	return not chief.is_empty() and chief["pos"].distance_to(v["pos"]) < 4*TILE_W
+	if chief.is_empty(): return false
+	var d: Vector2 = chief["pos"]-v["pos"]
+	return absf(d.x) <= 4*TILE_W and absf(d.y) <= 4*TILE_H
+
+func _task_skill_name(task: String) -> String:
+	match task:
+		"cook": return "cook"
+		"craft","bridge","trap": return "armourer"
+		"disco","shop": return "dj"
+		"heal","medicine","spell","pray": return "shaman"
+		"guard": return "guard"
+		"scout": return "scout"
+		"fight","hunt","slaughter": return "melee"
+		_: return "labour"
 
 func _work_rate(v: Dictionary) -> float:
-	var r := 1.0 + float(v["skill"])*0.12
-	if _chief_near(v): r *= 1.5
+	# Original J(): progress += skill + base (rec36), chief x3/2 for
+	# civil skills within +-4 tiles (player tribe). Base 2 = gather/
+	# craft value; cook/heal base higher in table, kept simple here.
+	var base := 4.0 if v["task"] in ["cook","heal"] else 2.0
+	var r := (float(_skill(v,_task_skill_name(v["task"]))) + base) / 5.0
+	var civil: bool = v["task"] not in ["fight","hunt","slaughter","guard","scout"]
+	if civil and v["tribe"]==0 and _chief_near(v):
+		r *= 1.5
+	elif civil and _low_chief_near(v):
+		r *= 1.25  # PLAN kingdom: low-chief zamindari aura (labelled)
 	if v["pride"]>0: r *= 1.15
 	return r
 
+func _low_chief_near(v: Dictionary) -> bool:
+	for o in villagers:
+		if o["alive"] and o["tribe"]==v["tribe"] and o["role"]=="low_chief":
+			var d: Vector2 = o["pos"]-v["pos"]
+			if absf(d.x) <= 4*TILE_W and absf(d.y) <= 4*TILE_H:
+				return true
+	return false
+
+func _age_hp_cap(age: float) -> float:
+	# Original rec98 max-HP cap by age.
+	var a := int(age)
+	if a<=49: return 99.0
+	if a>=100: return 0.0
+	# 60->88, 70->72, 80->52, 90->28, 99->1 (linear between anchors)
+	var anchors := [[49,99],[60,88],[70,72],[80,52],[90,28],[99,1],[100,0]]
+	for i in anchors.size()-1:
+		if a>=anchors[i][0] and a<=anchors[i+1][0]:
+			var f := float(a-anchors[i][0])/float(anchors[i+1][0]-anchors[i][0])
+			return lerpf(float(anchors[i][1]),float(anchors[i+1][1]),f)
+	return 99.0
+
 func _update_villagers(dt: float) -> void:
 	var year_dt := dt/60.0
+	for tribe in 3:
+		breed_cooldown[tribe] = maxf(0.0, breed_cooldown[tribe]-dt)
 	for v in villagers:
 		if not v["alive"]: continue
 		v["age"] += year_dt
-		var drain := 20.0/35.0 if v["task"] in ["fight","hunt"] else \
-			20.0/100.0 if v["task"] in ["idle","move","story","bath","disco"] else 20.0/65.0
-		if v["tribe"]>0: drain /= 5.0  # original: enemy needs drain 5x slower
-		if v["task"] != "sleep":
-			v["hunger"] = maxf(0.0, v["hunger"]-dt*drain)
-			v["tired"] = maxf(0.0, v["tired"]-dt*drain)
-			if v["hunger"]<=0 or v["tired"]<=0: v["hp"] -= dt*drain
-		var mood_delta := -3.0 if v["task"] in ["fight","hunt"] else \
-			3.0 if v["task"] in ["idle","sleep","disco","story","bath"] else -1.0
-		if v["hunger"]<=20: mood_delta -= 1.0
-		if v["tired"]<=20: mood_delta -= 1.0
+		# Yearly max-HP change (rec97 + rand(5)-2, female step toward
+		# 0) capped by rec98; age 100 cap 0 = death of old age.
+		if int(v["age"]) > int(v.get("age_int",int(v["age"]))):
+			v["age_int"] = int(v["age"])
+			if not v.get("chief_child",false) or v["age"]>=12:
+				var delta := -20
+				for band in AGE_HP_DELTA:
+					if int(v["age"])<=band[0]: delta = band[1]; break
+				delta += rng.randi_range(0,4)-2
+				if v["gender"]=="F":
+					delta -= signi(delta)
+				v["max_hp"] = clampf(v["max_hp"]+delta, 1.0, _age_hp_cap(v["age"]))
+				v["hp"] = minf(v["hp"], v["max_hp"])
+			if v["age"]>=100:
+				v["hp"] = 0.0
+		# Hunger/tired drain periods per task (rec50/rec52, 127=none;
+		# fight 35/45, gather 65/90, idle 100/120, sleep/eat none).
+		# Every new-system task drains too (fundamental rules).
+		var h_period := 65.0; var t_period := 90.0
+		if v["task"] in ["fight","hunt","slaughter","flee","carry"]:
+			h_period = 35.0; t_period = 45.0
+		elif v["task"] in ["idle","move","story","bath","wedding","funeral","quarrel"]:
+			h_period = 100.0; t_period = 120.0
+		elif v["task"] in ["disco","shop","pray","heal","craft","herd","guard"]:
+			h_period = 80.0; t_period = 120.0
+		elif v["task"] in ["train","scout"]:
+			h_period = 50.0; t_period = 70.0
+		elif v["task"] in ["cook"]:
+			h_period = 120.0; t_period = 90.0
+		elif v["task"] in ["sleep","eat"]:
+			h_period = 127.0; t_period = 127.0
+		var slow := 5.0 if v["tribe"]>0 else 1.0  # enemy 5x slower
+		if h_period<127.0:
+			v["hunger"] = maxf(0.0, v["hunger"]-dt*20.0/h_period/slow)
+			if v["hunger"]<=0: v["hp"] -= dt*20.0/h_period/slow
+		if t_period<127.0:
+			v["tired"] = maxf(0.0, v["tired"]-dt*20.0/t_period/slow)
+			if v["tired"]<=0: v["hp"] -= dt*20.0/t_period/slow
+		# Mood every 32 ticks (1.6s): task mood (rec51) + building
+		# bonus (rows21-23) -1 hunger<20 -1 tired<20 -3 homeless
+		# when task mood negative +1 first two levels +1 enemy.
+		var mood_delta := -3.0 if v["task"] in ["fight","hunt","slaughter"] else \
+			5.0 if v["task"]=="sleep" else \
+			3.0 if v["task"] in ["idle","disco","story","bath","wedding"] else \
+			2.0 if v["task"] in ["shop","pray","funeral"] else -1.0
+		var inside_b := _building_by_id(int(v.get("inside",-1)))
+		if not inside_b.is_empty():
+			mood_delta += MOOD_BONUS[inside_b["type"]][clampi(int(inside_b["level"]),1,3)-1]
+		if v["hunger"]<20: mood_delta -= 1.0
+		if v["tired"]<20: mood_delta -= 1.0
+		if mood_delta<0.0 and int(v.get("home_id",-1))<0 and v["age"]>=12:
+			mood_delta -= 3.0  # homeless penalty (original)
+		var q: int = int(LEVELS[level_idx]["q"])
+		if q>=0 and q<2: mood_delta += 1.0
+		if v["tribe"]>0: mood_delta += 1.0
 		v["mood"] = clampf(v["mood"] + mood_delta*dt/1.6, 0, 99)
 		v["cooldown"] = maxf(0.0, v["cooldown"]-dt)
 		if v["pride"]>0: v["pride"]-=dt
-		if v["age"]>85: v["hp"]-=dt*1.2
+		# Healthy regen +1 HP per 128 ticks (6.4s), not when diseased
+		# or starving/exhausted.
+		if v["disease"]=="" and v["hunger"]>0 and v["tired"]>0 and v["hp"]<v["max_hp"]:
+			v["hp_regen_acc"] = float(v.get("hp_regen_acc",0.0))+dt
+			if v["hp_regen_acc"]>=6.4:
+				v["hp_regen_acc"]=0.0
+				v["hp"]=minf(v["max_hp"],v["hp"]+1.0)
 		_update_disease(v,dt)
+		# Breeding (original a()): tribe cooldown 750 ticks (37.5s),
+		# both spouses mood>=75, 60% success, max 10 pairs, hut with
+		# at most 1 inside before the pair enters. PLAN: spouse only,
+		# marriage age 14.
 		if v["gender"]=="F" and v["spouses"].size()>0 and v["pregnant"]<=0 \
-				and v["mood"]>=75 and v["age"]>=14 and v["age"]<45 and rng.randf()<dt*0.002:
-			v["pregnant"]=0.8  # original: mood>=75 couple -> child
+				and v["mood"]>=75 and v["age"]>=14 and v["age"]<45 \
+				and breed_cooldown[v["tribe"]]<=0.0 and rng.randf()<dt*0.01:
+			var spouse := _villager_by_id(int(v["spouse"]))
+			var pairs := 0
+			for o in villagers:
+				if o["alive"] and o["tribe"]==v["tribe"] and o["pregnant"]>0: pairs+=1
+			var hut := _home_for(v)
+			var hut_inside := 99
+			if not hut.is_empty(): hut_inside = _building_occupants(hut,int(v["id"]))
+			if not spouse.is_empty() and spouse["alive"] and spouse["mood"]>=75 \
+					and pairs<10 and hut_inside<=1:
+				breed_cooldown[v["tribe"]] = 37.5
+				if rng.randf()<0.6:
+					v["pregnant"]=0.8
 		if v["pregnant"]>0:
 			v["pregnant"] -= year_dt
 			if v["pregnant"]<=0: _birth(v)
@@ -1519,17 +2094,35 @@ func _update_villagers(dt: float) -> void:
 			continue
 		# Original priority: player order first; own needs when idle/light.
 		# Sleep/eat at <=20 (<=50 when mood<=5), disco at mood<=30.
-		if v["task"] not in ["eat","sleep","fight","flee","hunt"]:
+		if v["task"] not in ["eat","sleep","fight","flee","hunt","carry"] and not v.get("player_order",false):
 			var need_at := 50.0 if v["mood"]<=5 else 20.0
 			if v["tired"]<=need_at and v["task"]!="sleep":
 				var hut := _home_for(v)
-				_set_task(v,"sleep",hut["pos"] if not hut.is_empty() else v["pos"])
+				if v["task"]!="idle":
+					v["prev_task"]=v["task"]; v["prev_pos"]=v["target_pos"]
+					v["prev_target"]=v["target_id"]; v["prev_repeat"]=v["repeat"]
+				if not hut.is_empty():
+					_set_task(v,"sleep",_slot_pos(hut,_building_occupants(hut,int(v["id"]))),hut["id"])
+				else:
+					_set_task(v,"sleep",v["pos"])
 			elif v["hunger"]<=need_at and v["task"]!="eat":
 				var k := _nearest_building(v["tribe"],"kitchen",v["pos"])
-				_set_task(v,"eat",k["pos"] if not k.is_empty() else v["pos"])
-			elif v["mood"]<=30 and v["task"]=="idle" and v["tribe"]!=0:
+				if v["task"]!="idle":
+					v["prev_task"]=v["task"]; v["prev_pos"]=v["target_pos"]
+					v["prev_target"]=v["target_id"]; v["prev_repeat"]=v["repeat"]
+				if not k.is_empty():
+					_set_task(v,"eat",_slot_pos(k,_building_occupants(k,int(v["id"]))),k["id"])
+				else:
+					_set_task(v,"eat",v["pos"])
+			elif v["mood"]<=30 and v["task"]=="idle":
 				var d := _nearest_building(v["tribe"],"disco",v["pos"])
-				if not d.is_empty(): _set_task(v,"disco",d["pos"],d["id"])
+				if not d.is_empty() and _building_occupants(d,int(v["id"])) < \
+						INSIDE_CAP["disco"][clampi(int(d["level"]),1,3)-1]:
+					_set_task(v,"disco",d["pos"],d["id"])
+			elif v["mood"]<=5 and v["task"] not in ["idle","sleep","eat","disco"]:
+				# Original: mood<=5 and no disco -> quit work, go idle.
+				if _nearest_building(v["tribe"],"disco",v["pos"]).is_empty():
+					v["task"]="idle"; v["state"]="idle"; v["inside"]=-1
 		_villager_task(v,dt)
 	# Remove long-dead after burial handled in _kill; keep list stable for ids.
 	villagers = villagers.filter(func(v): return v["alive"] or v.get("corpse",false))
@@ -1544,8 +2137,8 @@ func _villager_task(v: Dictionary, dt: float) -> void:
 			_idle_behaviour(v)
 		return
 	# Dynamic targets.
-	if task in ["fight","hunt","slaughter"]:
-		var tgt := _villager_by_id(v["target_id"]) if task=="fight" else _animal_by_id(v["target_id"])
+	if task in ["fight","hunt","slaughter","carry"]:
+		var tgt := _villager_by_id(v["target_id"]) if task in ["fight","carry"] else _animal_by_id(v["target_id"])
 		var b := _building_by_id(v["target_id"])
 		if not tgt.is_empty() and tgt.get("alive",false):
 			v["target_pos"] = tgt["pos"]
@@ -1558,8 +2151,7 @@ func _villager_task(v: Dictionary, dt: float) -> void:
 	var dest: Vector2 = v["target_pos"]
 	var arrive_dist := 16.0
 	if task in ["fight","hunt","slaughter"]:
-		var w: Dictionary = WEAPONS.get(v["weapon"],{"range":14})
-		arrive_dist = maxf(16.0, float(w["range"])*0.8)
+		arrive_dist = _attack_range_px(v)
 	if v["state"]=="go":
 		if _move_towards(v,dest,dt) or v["pos"].distance_to(dest)<=arrive_dist:
 			v["state"]="work"; v["timer"]=0.0
@@ -1575,28 +2167,63 @@ func _villager_task(v: Dictionary, dt: float) -> void:
 	var done := false
 	match task:
 		"move": done=true
-		"wood","stone","food","fish":
+		"wood","stone","food","fish","meat","bones":
 			if v["timer"]>=2.2:
-				v["cargo"]=task; v["cargo_n"]=3 if v["skill"]>=5 else 2
-				
+				# Cargo += gather skill + 2, cap 3; player x3/2 near chief.
+				var amt := _skill(v,"labour") + 2
+				if v["tribe"]==0 and _chief_near(v):
+					amt = int(round(float(amt)*1.5))
+				v["cargo"]=task; v["cargo_n"]=mini(3,amt)
+				if task=="food":
+					var gt3: Array = v.get("gather_tile",[-1,-1])
+					if gt3.size()>=2 and int(gt3[0])>=0 and \
+							tile_id[int(gt3[1])*map_w+int(gt3[0])]==175:
+						v["cargo"]="fruit"  # berry -> fruit stock
 				_deplete_node(v,task)
+				if task=="fish" and sim_time<fish_dead_until:
+					v["cargo_n"]=0
+					if v["tribe"]==0: _say("Fish are dead from cholera")
 				_go_deposit(v)
 		"deposit":
 			var s: Dictionary = stocks[v["tribe"]]
+			# One cargo -> one stock, no double counting.
 			match v["cargo"]:
 				"wood": s["wood"]+=v["cargo_n"]
 				"stone": s["stone"]+=v["cargo_n"]
-				"food": s["food"]+=v["cargo_n"]; s["fruit"]+=1
-				"fish": s["fish"]+=v["cargo_n"]; s["food"]+=v["cargo_n"]
-				"rice": s["rice"]+=v["cargo_n"]
-				"meat": s["meat"]+=v["cargo_n"]; s["food"]+=v["cargo_n"]
+				"food": s["food"]+=v["cargo_n"]
+				"fish": s["fish"]+=v["cargo_n"]
+				"meat": s["meat"]+=v["cargo_n"]
 				"bones": s["bones"]+=v["cargo_n"]
-				"milk": s["milk"]+=v["cargo_n"]; s["food"]+=v["cargo_n"]
+				"rice": s["rice"]+=v["cargo_n"]
+				"milk": s["milk"]+=v["cargo_n"]
 				"medicine": s["medicine"]+=v["cargo_n"]
 				"vines": s["vines"]+=v["cargo_n"]
+				"fruit": s["fruit"]+=v["cargo_n"]
+				"leather": s["leather"]+=v["cargo_n"]
 			v["cargo"]=""; v["cargo_n"]=0
-			if v["repeat"] in ["wood","stone","food","fish"]:
-				_set_task(v,v["repeat"],_find_resource(v["pos"],v["repeat"]) if v["repeat"]!="fish" else _nearest_water(v["pos"]))
+			if v["repeat"] in ["wood","stone","food","fish","meat","bones"]:
+				# Return to the same pile/node, not nearest; if node
+				# depleted, find another of same kind or stop.
+				var gt: Array = v.get("gather_tile",[-1,-1])
+				var still := false
+				if gt.size()>=2 and int(gt[0])>=0:
+					var tid: int = tile_id[int(gt[1])*map_w+int(gt[0])]
+					still = (v["repeat"]=="wood" and tid>=180 and tid<=231) or \
+						(v["repeat"]=="stone" and ((tid>=63 and tid<=75) or (tid>=115 and tid<=127))) or \
+						(v["repeat"]=="food" and (tid==175 or tid==176)) or \
+						(v["repeat"]=="fish" and tid==177) or \
+						(v["repeat"]=="meat" and tid==178) or \
+						(v["repeat"]=="bones" and tid==179)
+				if still:
+					_set_task(v,v["repeat"],v["gather_pos"])
+				else:
+					var p := _find_resource(v["pos"],v["repeat"])
+					if p.is_finite():
+						_set_task(v,v["repeat"],p)
+						v["gather_pos"]=p
+						var nt := _world_to_tile(p); v["gather_tile"]=[nt.x,nt.y]
+					else:
+						v["repeat"]=""; done=true
 			elif v["repeat"]=="rice":
 				_set_task(v,"rice",_nearest_field(v))
 			else: done=true
@@ -1613,44 +2240,95 @@ func _villager_task(v: Dictionary, dt: float) -> void:
 		"repair":
 			var b := _building_by_id(v["target_id"])
 			if b.is_empty() or b["hp"]>=b["max_hp"]: done=true
-			else: b["hp"]=minf(b["max_hp"],b["hp"]+dt*4*_work_rate(v))
+			else:
+				# Original repair cost = upgrade-row cost x
+				# damage/(2*maxHP), paid progressively per HP.
+				var gain: float = minf(b["max_hp"]-b["hp"], dt*4*_work_rate(v))
+				var up: Array = BUILDINGS[b["type"]]["up"]
+				var acc: Array = b.get("repair_acc",[0.0,0.0,0.0])
+				var keys := ["wood","stone","bones"]
+				var can := true
+				for i in 3:
+					acc[i] = float(acc[i]) + float(up[i])*gain/(2.0*b["max_hp"])
+					if acc[i]>=1.0 and stocks[v["tribe"]][keys[i]]<1: can=false
+				if can:
+					for i in 3:
+						while acc[i]>=1.0:
+							acc[i]-=1.0; stocks[v["tribe"]][keys[i]]-=1
+					b["repair_acc"]=acc
+					b["hp"]+=gain
+				else:
+					b["repair_acc"]=acc
+					if v["tribe"]==0: _say("No resources to repair "+BUILDINGS[b["type"]]["label"])
+					done=true
 		"bridge":
 			if v["timer"]>=4.0:
 				var t := _world_to_tile(v["target_pos"])
 				bridges["%d,%d"%[t.x,t.y]]=true; done=true
 				if v["tribe"]==0: _say("Bridge built")
+		"trap":
+			if v["timer"]>=3.0:
+				traps.append({"pos":v["target_pos"],"tribe":v["tribe"],"animal":-1})
+				done=true
+				if v["tribe"]==0: _say("Tiger pit trap set")
 		"cook":
 			if v["timer"]>=3.0:
 				v["timer"]=0.0
-				_cook_once(v)
+				# Slot-0 cook only (original); helpers assist in the
+				# kitchen but do not each produce +1 cooked.
+				var has_cook := false
+				for o in villagers:
+					if o["alive"] and o["tribe"]==v["tribe"] and o["role"]=="cook":
+						has_cook=true; break
+				if v["role"]=="cook" or not has_cook:
+					_cook_once(v)
 		"eat":
 			if v["timer"]>=2.5:
 				var s: Dictionary = stocks[v["tribe"]]
 				if s["cooked"]>0: s["cooked"]-=1; v["hunger"]=95
 				elif s["food"]>0: s["food"]-=1; v["hunger"]=75
-				v["mood"]=clampf(v["mood"]+5,0,100); done=true
+				elif s["fruit"]>0: s["fruit"]-=1; v["hunger"]=70
+				v["mood"]=clampf(v["mood"]+5,0,99); done=true
 		"sleep":
-			v["tired"]=minf(100,v["tired"]+dt*14)
-			v["mood"]=clampf(v["mood"]+dt*2,0,100)
+			v["tired"]=minf(99,v["tired"]+dt*14)
+			v["mood"]=clampf(v["mood"]+dt*2,0,99)
 			if v["tired"]>=98: done=true
 		"disco":
-			v["mood"]=clampf(v["mood"]+dt*9,0,100)
-			if v["timer"]>=6.0: done=true
+			# DJ skill: occupants gain mood and tired +(djSkill+2)/2 per cycle.
+			var dj := 0
+			for o in villagers:
+				if o["alive"] and o["role"]=="dj" and o["tribe"]==v["tribe"]:
+					dj = _skill(o,"dj"); break
+			v["mood"]=clampf(v["mood"]+dt*(5.0+float(dj+2)/2.0),0,99)
+			v["tired"]=minf(99.0, v["tired"]+dt*float(dj+2)/4.0)
+			# Shop alcohol is drunk at the disco: mood up, tired down.
+			if not v.get("disco_drank",false) and stocks[v["tribe"]]["alcohol"]>0:
+				v["disco_drank"]=true
+				stocks[v["tribe"]]["alcohol"]-=1
+				v["mood"]=clampf(v["mood"]+10,0,99)
+				v["tired"]=maxf(0.0,v["tired"]-10)
+			if v["timer"]>=6.0:
+				v["disco_drank"]=false; done=true
 		"shop":
-			v["mood"]=clampf(v["mood"]+dt*8,0,100)
+			v["mood"]=clampf(v["mood"]+dt*8,0,99)
 			if v["timer"]>=4.0:
-				var s: Dictionary = stocks[v["tribe"]]
-				if s["fruit"]>0: s["fruit"]-=1; s["alcohol"]+=1
+				if v["role"]=="shopkeeper":
+					var s: Dictionary = stocks[v["tribe"]]
+					if s["fruit"]>0: s["fruit"]-=1; s["alcohol"]+=1
 				done=true
 		"bath":
-			v["mood"]=clampf(v["mood"]+dt*6,0,100)
+			v["mood"]=clampf(v["mood"]+dt*6,0,99)
 			if v["timer"]>=4.0: done=true
 		"pray":
-			v["mood"]=clampf(v["mood"]+dt*7,0,100)
-			if rng.randf()<dt*0.05: v["disease"]=""
+			v["mood"]=clampf(v["mood"]+dt*7,0,99)
+			# Prayer may cure own disease only with a Father present.
+			if v["disease"]!="" and rng.randf()<dt*0.02:
+				for o in villagers:
+					if o["alive"] and o["tribe"]==v["tribe"] and o["role"]=="father":
+						v["disease"]=""; v["disease_counter"]=0.0; break
 			if v["timer"]>=5.0 and v["role"]!="father": done=true
 		"wedding","funeral":
-			v["mood"]=clampf(v["mood"]+dt*4,0,100)
+			v["mood"]=clampf(v["mood"]+dt*4,0,99)
 			if v["timer"]>=6.0: done=true
 		"bury":
 			if v["timer"]>=4.0:
@@ -1659,20 +2337,33 @@ func _villager_task(v: Dictionary, dt: float) -> void:
 		"train":
 			if v["timer"]>=4.0:
 				v["timer"]=0.0
-				if v["skill"]<7:  # original combat cap 5, upgraded 7
-					v["skill"]+=1
-					v["max_hp"]+=4; v["hp"]+=4
 				if v["weapon"]=="":
-					_take_weapon(v)
+					_take_weapon(v)  # no weapon = no training (original)
+				else:
+					# Chance-based gain (rate UNKNOWN, invented p=0.2/4s).
+					var tb := _building_by_id(v["target_id"])
+					var cap := 7 if (not tb.is_empty() and int(tb["level"])>=2) else 5
+					var sname := "scout" if v["role"]=="scout" else \
+						"throwing" if v["weapon"] in THROWING else "melee"
+					var scap := 10 if sname=="scout" else cap
+					if _skill(v,sname)<scap and rng.randf()<0.2:
+						_set_skill(v,sname,_skill(v,sname)+1)
 		"craft":
 			if v["timer"]>=5.0:
 				v["timer"]=0.0
-				var b := _building_by_id(v["target_id"])
-				var wname: String = b["craft"] if not b.is_empty() else "spear"
-				var cost: Array = WEAPONS[wname]["cost"]
-				if _pay(v["tribe"],cost):
-					var s: Dictionary = stocks[v["tribe"]]
-					s["weapons"][wname]=int(s["weapons"].get(wname,0))+1
+				var has_armourer := false
+				for o in villagers:
+					if o["alive"] and o["tribe"]==v["tribe"] and o["role"]=="armourer":
+						has_armourer=true; break
+				if v["role"]!="armourer" and has_armourer:
+					pass  # helper assists, slot-0 armourer produces
+				else:
+					var b := _building_by_id(v["target_id"])
+					var wname: String = b["craft"] if not b.is_empty() else "spear"
+					var cost: Array = WEAPONS[wname]["cost"]
+					if _pay(v["tribe"],cost):
+						var s: Dictionary = stocks[v["tribe"]]
+						s["weapons"][wname]=int(s["weapons"].get(wname,0))+1
 		"guard":
 			_guard_scan(v)
 			if v["timer"]>=8.0: v["timer"]=0.0; v["state"]="go"
@@ -1685,12 +2376,17 @@ func _villager_task(v: Dictionary, dt: float) -> void:
 			_herd_cycle(v,dt)
 		"milk":
 			if v["timer"]>=2.5:
-				v["cargo"]="milk"; v["cargo_n"]=3; _go_deposit(v)
+				v["cargo"]="milk"
+				v["cargo_n"]=mini(3,_skill(v,"labour")+2)
+				_go_deposit(v)
 		"heal":
 			_shaman_cycle(v,dt)
 		"medicine":
 			if v["timer"]>=3.0:
-				v["cargo"]="medicine"; v["cargo_n"]=2; _go_deposit(v)
+				v["cargo"]="medicine"
+				v["cargo_n"]=mini(3,_skill(v,"shaman")+2)
+				_deplete_node(v,"food")
+				_go_deposit(v)
 				v["repeat"]=""
 		"spell":
 			if v["timer"]>=2.0: done=true
@@ -1698,36 +2394,79 @@ func _villager_task(v: Dictionary, dt: float) -> void:
 			if v["timer"]>=6.0: done=true
 		"quarrel":
 			if v["timer"]>=4.0:
-				v["mood"]=clampf(v["mood"]-8,0,100); done=true
+				v["mood"]=clampf(v["mood"]-8,0,99); done=true
 		"steal":
 			if v["timer"]>=2.0:
-				v["hunger"]=minf(100,v["hunger"]+25); done=true
+				# Stolen food comes out of the store stock, not thin air.
+				var s: Dictionary = stocks[v["tribe"]]
+				if s["food"]>0:
+					s["food"]-=1; v["hunger"]=minf(99,v["hunger"]+25)
+				elif s["cooked"]>0:
+					s["cooked"]-=1; v["hunger"]=minf(99,v["hunger"]+35)
+				done=true
+		"carry":
+			var child := _villager_by_id(v["target_id"])
+			if not child.is_empty() and child["alive"]:
+				child["tribe"]=v["tribe"]; child["family"]=v["family"]
+				child["pos"]=v["pos"]+Vector2(12,4); child["task"]="idle"
+				if v["tribe"]==0: _say(child["name"]+" joined your tribe")
+			done=true
+		"raid_crop":
+			for f in fields:
+				if f["tribe"]==0 and f["pos"].distance_to(v["pos"])<70:
+					f["stage"]=0.0
+			_say("Enemy burned your rice fields!")
+			done=true
+		"steal_cattle":
+			var a := _animal_by_id(v["target_id"])
+			if not a.is_empty() and a["alive"]:
+				a["tribe"]=v["tribe"]; a["target"]=_village_center(v["tribe"])
+				_say("Enemy stole livestock!")
+			done=true
+		"spell_cast":
+			_cast_spell(v["tribe"], str(v.get("spell_name","fire")), v["target_pos"])
+			done=true
 		"fight","hunt","slaughter":
 			_combat(v,dt)
 		_:
 			if v["timer"]>=3.0: done=true
 	if done:
-		v["task"]="idle"; v["state"]="idle"; v["timer"]=0.0
+		v["inside"]=-1; v["slot"]=-1
+		if task in ["eat","sleep"] and str(v.get("prev_task",""))!="":
+			var pt: String = v["prev_task"]; var pp: Vector2 = v["prev_pos"]
+			var ptid: int = int(v["prev_target"]); var prep: String = v["prev_repeat"]
+			v["prev_task"]=""
+			_set_task(v,pt,pp,ptid)
+			v["repeat"]=prep
+		else:
+			v["task"]="idle"; v["state"]="idle"; v["timer"]=0.0; v["player_order"]=false
 
 func _go_deposit(v: Dictionary) -> void:
 	var store := _nearest_building(v["tribe"],"store",v["pos"])
-	var dest: Vector2 = store["pos"] if not store.is_empty() else _village_center(v["tribe"])
-	_set_task(v,"deposit",dest)
+	if store.is_empty():
+		if v["tribe"]==0: _say("No store built — cargo held, build a Store to deposit")
+		v["task"]="idle"; v["state"]="idle"; v["player_order"]=false
+		return
+	var slot := _building_occupants(store,int(v["id"]))
+	_set_task(v,"deposit",_slot_pos(store,slot),store["id"])
+	v["slot"]=slot
 
 func _deplete_node(v: Dictionary, task: String) -> void:
-	var t := _world_to_tile(v["pos"])
-	for dy in range(-2,3):
-		for dx in range(-2,3):
-			var key := "%d,%d"%[t.x+dx,t.y+dy]
-			if nodes.has(key):
-				nodes[key]["amount"] -= 1
-				if nodes[key]["amount"]<=0:
-					tile_id[(t.y+dy)*map_w+t.x+dx] = (t.x+t.y)%3
-					nodes.erase(key)
-				return
-	if task=="fish" and sim_time<fish_dead_until:
-		v["cargo_n"]=0
-		if v["tribe"]==0: _say("Fish are dead from cholera")
+	# Stone/wood terrain never depletes. Node tasks deplete exactly
+	# the targeted node tile, nothing nearby.
+	if task in ["wood","stone"]:
+		return
+	var gt: Array = v.get("gather_tile",[-1,-1])
+	if gt.size()<2 or int(gt[0])<0:
+		var t := _world_to_tile(v["gather_pos"])
+		gt = [t.x,t.y]
+	var key := "%d,%d" % [int(gt[0]),int(gt[1])]
+	if nodes.has(key):
+		nodes[key]["amount"] = int(nodes[key]["amount"]) - 1
+		if int(nodes[key]["amount"])<=0:
+			var gx := int(gt[0]); var gy := int(gt[1])
+			tile_id[gy*map_w+gx] = _variant(0,gx,gy)
+			nodes.erase(key)
 
 func _rice_cycle(v: Dictionary, dt: float) -> void:
 	# Whole cycle himself: jungle seed -> plant -> wait ripe -> harvest -> deposit -> again.
@@ -1738,7 +2477,13 @@ func _rice_cycle(v: Dictionary, dt: float) -> void:
 			_set_task(v,"rice",_nearest_field(v))
 	elif phase=="plant":
 		if v["timer"]>=3.0:
-			fields.append({"pos":v["pos"]+Vector2(20,0),"stage":0.05,"tribe":v["tribe"],"cursed":false})
+			var fp: Vector2 = v["pos"]+Vector2(20,0)
+			var ft := _world_to_tile(fp)
+			var ok := not _is_water(ft.x,ft.y)
+			for f in fields:
+				if f["pos"].distance_to(fp)<44.0: ok=false
+			if ok:
+				fields.append({"pos":fp,"stage":0.05,"tribe":v["tribe"],"cursed":false})
 			v["rice_phase"]="wait"; v["timer"]=0.0
 	elif phase=="wait":
 		var f := _ripe_field(v)
@@ -1752,7 +2497,10 @@ func _rice_cycle(v: Dictionary, dt: float) -> void:
 		if v["timer"]>=3.0:
 			var f := _ripe_field(v)
 			if not f.is_empty(): f["stage"]=0.05; f["cursed"]=false
-			v["cargo"]="rice"; v["cargo_n"]=6
+			v["cargo"]="rice"
+			var ramt := _skill(v,"labour")+2
+			if v["tribe"]==0 and _chief_near(v): ramt=int(round(float(ramt)*1.5))
+			v["cargo_n"]=mini(3,ramt)  # same cargo cap as gathering
 			v["rice_phase"]="seed"
 			_go_deposit(v)
 
@@ -1763,49 +2511,85 @@ func _ripe_field(v: Dictionary) -> Dictionary:
 	return {}
 
 func _cook_once(v: Dictionary) -> void:
+	# Original task 54: exactly +1 cooked per cycle, total.
 	var b := _building_by_id(v["target_id"])
 	var recipe: int = int(b["recipe"]) if not b.is_empty() else 0
 	var s: Dictionary = stocks[v["tribe"]]
+	var cooked := false
 	match recipe:
 		0:
-			if s["rice"]>0: s["rice"]-=1; s["cooked"]+=1
+			if s["rice"]>0: s["rice"]-=1; cooked=true
+			elif s["food"]>=2: s["food"]-=2; cooked=true
+			elif s["milk"]>0: s["milk"]-=1; cooked=true
 		1:
-			if s["rice"]>0 and s["meat"]>0: s["rice"]-=1; s["meat"]-=1; s["cooked"]+=1
+			if s["rice"]>0 and s["meat"]>0: s["rice"]-=1; s["meat"]-=1; cooked=true
 		2:
-			if s["rice"]>0 and s["fish"]>0: s["rice"]-=1; s["fish"]-=1; s["cooked"]+=1
+			if s["rice"]>0 and s["fish"]>0: s["rice"]-=1; s["fish"]-=1; cooked=true
 		3:
-			if s["fruit"]>0: s["fruit"]-=1; s["cooked"]+=1
-	if s["milk"]>0: s["milk"]-=1; s["cooked"]+=1
-	if s["food"]>2: s["food"]-=2; s["cooked"]+=1
+			if s["fruit"]>0: s["fruit"]-=1; cooked=true
+			elif s["food"]>0: s["food"]-=1; cooked=true
+	if cooked:
+		s["cooked"] += 1
+		_set_skill(v,"cook",mini(10,_skill(v,"cook")+(1 if rng.randf()<0.02 else 0)))
 
 func _take_weapon(v: Dictionary) -> void:
+	# Weapons are taken from the store stock at the store, not
+	# teleported into the hand from anywhere (original 44-49).
+	var store0 := _nearest_building(v["tribe"],"store",v["pos"])
+	if not store0.is_empty() and v["pos"].distance_to(store0["pos"])>90.0:
+		_set_task(v,"move",store0["pos"],store0["id"])
+		return
 	var s: Dictionary = stocks[v["tribe"]]
-	for wname in ["tomahawk","bow","spear","bone mace","stone axe","bamboo spear","club","sling","stone"]:
+	if int(s["weapons"].get("shield",0))>0 and not v["shield"]:
+		s["weapons"]["shield"]-=1; v["shield"]=true
+	for wname in ["tomahawk","bow","spear","bone mace","stone axe","bamboo spear","club","sling","stone","bone knife","torch"]:
 		if int(s["weapons"].get(wname,0))>0:
+			if v["weapon"]!="":
+				s["weapons"][v["weapon"]]=int(s["weapons"].get(v["weapon"],0))+1
 			s["weapons"][wname]-=1; v["weapon"]=wname; return
-	# Nursery graduate waits at store if none.
 	var store := _nearest_building(v["tribe"],"store",v["pos"])
-	if not store.is_empty(): _set_task(v,"move",store["pos"])
+	if not store.is_empty(): _set_task(v,"move",store["pos"],store["id"])
 
 func _guard_scan(v: Dictionary) -> void:
+	# Guard in tower throws from inside (original 92/93/106), never
+	# climbs down to melee. Scout/guard on ground may fight.
+	var in_tower := false
+	if int(v.get("inside",-1))>=0:
+		var bb := _building_by_id(int(v["inside"]))
+		in_tower = not bb.is_empty() and bb["type"]=="tower"
 	for o in villagers:
 		if o["alive"] and o["tribe"]!=v["tribe"] and o["pos"].distance_to(v["pos"])<150:
+			if o["role"]=="scout" and _skill(o,"scout")>3 and o["pos"].distance_to(v["pos"])>70:
+				continue  # scout >3 hides (original)
 			_drum(v["tribe"], o["pos"])
-			_set_task(v,"fight",o["pos"],o["id"])
+			if in_tower:
+				if v["weapon"] in THROWING and v["cooldown"]<=0:
+					v["cooldown"]=1.4
+					_launch_projectile(v,o["pos"],o["id"],"villager")
+			else:
+				_set_task(v,"fight",o["pos"],o["id"])
 			return
 	for a in animals:
 		if a["alive"] and a["kind"] in ["tiger","saber"] and a["pos"].distance_to(v["pos"])<130:
 			_drum(v["tribe"], a["pos"])
-			_set_task(v,"hunt",a["pos"],a["id"])
+			if in_tower:
+				if v["weapon"] in THROWING and v["cooldown"]<=0:
+					v["cooldown"]=1.4
+					_launch_projectile(v,a["pos"],a["id"],"animal")
+			else:
+				_set_task(v,"hunt",a["pos"],a["id"])
 			return
 
 func _drum(tribe: int, pos: Vector2) -> void:
-	# Alert with cooldown (no spam); armed adults gather, others flee home.
-	if tribe==0 and sim_time-last_drum_time > 20.0:
+	# Drum alarm (PLAN): 20s cooldown on the effect itself, armed
+	# adults within earshot gather, others nearby flee home.
+	if tribe==0:
+		if sim_time-last_drum_time <= 20.0: return
 		last_drum_time = sim_time
 		_say("Drum! Enemy or tiger spotted!")
 	for v in villagers:
 		if v["tribe"]!=tribe or not v["alive"]: continue
+		if v["pos"].distance_to(pos) > 650.0: continue
 		if v["age"]>=14 and (v["weapon"]!="" or v["role"] in ["guard","scout"]):
 			if v["task"] not in ["fight","hunt"]:
 				_set_task(v,"move",pos+Vector2(rng.randf_range(-40,40),rng.randf_range(-25,25)))
@@ -1822,7 +2606,7 @@ func _herd_cycle(v: Dictionary, dt: float) -> void:
 	for a in animals:
 		if a["alive"] and a["tribe"]==v["tribe"] and a["kind"] in ["cow","buffalo","goat"]:
 			a["target"] = dest+Vector2(rng.randf_range(-70,70),rng.randf_range(-45,45))
-			if a["kind"]=="cow" and a["milk"]>=1.0 and v["timer"]>5.0:
+			if a["kind"] in ["cow","buffalo","goat"] and a["milk"]>=1.0 and v["timer"]>5.0:
 				a["milk"]=0.0
 				_set_task(v,"milk",a["pos"],a["id"])
 				return
@@ -1835,13 +2619,16 @@ func _shaman_cycle(v: Dictionary, dt: float) -> void:
 		if o["alive"] and o["tribe"]==v["tribe"] and (o["disease"]!="" or o["hp"]<o["max_hp"]*0.6):
 			if o["pos"].distance_to(v["pos"])>24:
 				v["state"]="go"; v["target_pos"]=o["pos"]; v["timer"]=0.0
-			elif v["timer"]>=2.5:
-				v["timer"]=0.0; o["disease"]=""; o["hp"]=minf(o["max_hp"],o["hp"]+30)
+			elif v["timer"]>=float(46-3*_skill(v,"shaman"))/20.0:
+				# Original passive sanctuary heal: +2 HP per
+				# (46-3*skill) ticks; disease cure is defence spell.
+				v["timer"]=0.0; o["hp"]=minf(o["max_hp"],o["hp"]+2)
 			return
 	if v["timer"]>=8.0:
 		v["timer"]=0.0
 		for o in villagers:
-			if o["tribe"]==v["tribe"] and o["gender"]=="F" and o["spouses"].size()>0 and o["pregnant"]<=0 and rng.randf()<0.4:
+			if o["tribe"]==v["tribe"] and o["gender"]=="F" and o["spouses"].size()>0 and o["pregnant"]<=0 \
+					and o["age"]>=14 and o["age"]<45 and o["mood"]>=75 and rng.randf()<0.4:
 				o["pregnant"]=0.8
 				if v["tribe"]==0: _say("Shaman baby magic for "+o["name"])
 				break
@@ -1849,7 +2636,11 @@ func _shaman_cycle(v: Dictionary, dt: float) -> void:
 		v["target_pos"]=_village_center(v["tribe"])+Vector2(rng.randf_range(-160,160),rng.randf_range(-100,100))
 	for o in villagers:
 		if o["tribe"]==v["tribe"] and o["role"]=="shaman_helper" and o["task"]=="idle":
-			_set_task(o,"medicine",_find_resource(o["pos"],"food"))
+			var mp := _find_resource(o["pos"],"food")
+			if mp.is_finite():
+				_set_task(o,"medicine",mp)
+				o["gather_pos"]=mp
+				var mt := _world_to_tile(mp); o["gather_tile"]=[mt.x,mt.y]
 
 func _nearest_enemy(v: Dictionary) -> Dictionary:
 	var best := {}; var bd := 70.0
@@ -1858,51 +2649,181 @@ func _nearest_enemy(v: Dictionary) -> Dictionary:
 			bd=o["pos"].distance_to(v["pos"]); best=o
 	return best
 
+func _attack_range_px(v: Dictionary) -> float:
+	# Original range clamp(3+melee/2,3,7) tiles; px preserved at 4x map
+	# (3-7 tiles = 66-154px, matching old weapon ranges). Bow +2 tiles
+	# invented (PLAN weapon, no original value).
+	if v["weapon"] in THROWING:
+		var tiles := clampf(3.0+float(_skill(v,"melee"))/2.0,3.0,7.0)
+		if v["weapon"]=="bow": tiles += 2.0
+		return tiles*TILE_W
+	return 20.0
+
+func _launch_projectile(v: Dictionary, target_pos: Vector2, target_id: int, target_kind: String) -> void:
+	var dist: float = v["pos"].distance_to(target_pos)
+	var g := float(PROJ_GRAVITY.get(v["weapon"],30))
+	# Flight ticks = distance>g ? distance/g : 1 (original), 20 ticks/s.
+	var flight := maxf(0.12, (dist/g)/3.0)
+	# Lead a moving target by velocity x flight.
+	var lead := target_pos
+	var tgt := _villager_by_id(target_id) if target_kind=="villager" else _animal_by_id(target_id) if target_kind=="animal" else {}
+	if not tgt.is_empty() and tgt.has("target_pos") and tgt.get("state","")=="go":
+		var vel: Vector2 = (tgt["target_pos"]-tgt["pos"])
+		if vel.length()>1.0:
+			lead = target_pos + vel.normalized()*42.0*flight
+	projectiles.append({"pos":v["pos"]+Vector2(0,-18),"from":v["pos"]+Vector2(0,-18),
+		"to":lead+Vector2(0,-10),"t":0.0,"flight":flight,"attacker":v["id"],
+		"weapon":v["weapon"],"tribe":v["tribe"],"gravity":g,
+		"target_id":target_id,"target_kind":target_kind})
+
+func _update_projectiles(dt: float) -> void:
+	for pr in projectiles.duplicate():
+		pr["t"] = float(pr["t"]) + dt
+		var f: float = clampf(float(pr["t"])/float(pr["flight"]),0.0,1.0)
+		var base: Vector2 = pr["from"].lerp(pr["to"],f)
+		var height := float(pr["gravity"])*1.6*f*(1.0-f)*4.0*0.25
+		pr["pos"] = base - Vector2(0,height)
+		if f>=1.0:
+			projectiles.erase(pr)
+			_projectile_impact(pr)
+	for dn in damage_numbers.duplicate():
+		dn["t"] = float(dn["t"]) + dt
+		dn["pos"] = dn["pos"] + Vector2(0,-22*dt)
+		if float(dn["t"])>1.1: damage_numbers.erase(dn)
+
+func _add_damage_number(pos: Vector2, amount: float) -> void:
+	if amount>=1.0:
+		damage_numbers.append({"pos":pos+Vector2(0,-34),"text":str(int(round(amount))),"t":0.0})
+
+func _resolve_damage(attacker: Dictionary, target: Dictionary, raw: float, is_building: bool, dist_px: float) -> float:
+	var dmg := raw
+	# Chief aura x3/2 only tribe 0 within +-4 tiles of chief.
+	if attacker["tribe"]==0 and _chief_near(attacker):
+		dmg *= 1.5
+	if is_building:
+		dmg = dmg/2.0 if dmg>1.0 else dmg  # halved, 1 stays 1
+	elif int(target.get("inside",-1))>=0:
+		dmg *= 0.5  # inside building half damage
+	# Distance falloff: divided by (distanceClass+1); <1 = no damage.
+	var dclass := int(dist_px/ (10.0*TILE_W))
+	dmg = dmg/float(dclass+1)
+	if dmg<1.0: return 0.0
+	if target.get("shield",false): dmg *= 0.55  # shield invented factor
+	return dmg
+
+func _apply_hit(attacker: Dictionary, target: Dictionary, dmg: float, is_animal: bool) -> void:
+	if dmg<=0.0: return
+	target["hp"] = float(target["hp"]) - dmg
+	_add_damage_number(target["pos"], dmg)
+	if target["hp"]<=0:
+		if is_animal: _kill_animal(target, attacker)
+		else: _kill(target, attacker["name"], int(attacker["id"]))
+	elif not is_animal and target["age"]>=12 and target["task"] in ["idle","move"]:
+		# Counter-attack (original order 4).
+		_set_task(target,"fight",attacker["pos"],attacker["id"])
+
+func _projectile_impact(pr: Dictionary) -> void:
+	var attacker := _villager_by_id(int(pr["attacker"]))
+	if attacker.is_empty(): return
+	var land: Vector2 = pr["to"]+Vector2(0,10)
+	# Impact resolved at landing tile: nearest entity there can be hit,
+	# a target that changed direction can be missed.
+	var best := {}; var bd := 26.0; var is_animal := false
+	for o in villagers:
+		if o["alive"] and o["tribe"]!=attacker["tribe"] and o["pos"].distance_to(land)<bd:
+			bd=o["pos"].distance_to(land); best=o; is_animal=false
+	for a in animals:
+		if a["alive"] and a["pos"].distance_to(land)<bd:
+			bd=a["pos"].distance_to(land); best=a; is_animal=true
+	if best.is_empty():
+		# Building at landing tile?
+		var bi := _building_at(land)
+		if bi>=0 and buildings[bi]["tribe"]!=attacker["tribe"] and buildings[bi]["tribe"]>=0:
+			var b: Dictionary = buildings[bi]
+			var rawb := float(_skill(attacker,"melee")/3 + int(WEAPON_BONUS.get(pr["weapon"],0)))
+			var dmgb := _resolve_damage(attacker,b,rawb,true,attacker["pos"].distance_to(land))
+			if dmgb>0:
+				b["hp"]-=dmgb; _add_damage_number(b["pos"],dmgb)
+				if b["hp"]<=0: _destroy_building(b,attacker)
+		return
+	# (melee/3 + rec102[weapon]) x (rand(11-defence)+defence)/10,
+	# defence 9 stationary, speed class when moving.
+	var defence := 9
+	if best.has("state") and best["state"]=="go": defence = 5
+	var raw := float(_skill(attacker,"melee")/3 + int(WEAPON_BONUS.get(pr["weapon"],0))) * \
+		float(rng.randi_range(defence,10))/10.0
+	var dmg := _resolve_damage(attacker,best,raw,false,attacker["pos"].distance_to(land))
+	_apply_hit(attacker,best,dmg,is_animal)
+
 func _combat(v: Dictionary, dt: float) -> void:
 	if v["cooldown"]>0: return
-	v["cooldown"]=1.1
-	var w: Dictionary = WEAPONS.get(v["weapon"],{"dmg":2,"range":14})
-	var dmg: float = float(w["dmg"]) + v["skill"]*0.5 + (2.0 if v["role"]=="chief" else 0.0)
 	var tgt := _villager_by_id(v["target_id"]) if v["task"]=="fight" else _animal_by_id(v["target_id"])
-	if not tgt.is_empty() and tgt.get("alive",false):
-		if tgt.has("shield") and tgt["shield"]: dmg*=0.55
-		tgt["hp"] -= dmg*rng.randf_range(0.7,1.3)
-		if tgt["hp"]<=0:
-			if v["task"]=="fight": _kill(tgt, v["name"])
-			else: _kill_animal(tgt, v)
-		return
 	var b := _building_by_id(v["target_id"])
-	if b.is_empty() and v["task"]=="fight":
-		# Wave attacker at destination: hit nearest enemy in range.
-		var near := _nearest_enemy(v)
-		if not near.is_empty():
-			near["hp"] -= dmg*rng.randf_range(0.7,1.3)
-			if near["hp"]<=0: _kill(near, v["name"])
+	if tgt.is_empty() or not tgt.get("alive",false):
+		if v["task"]=="fight" and b.is_empty():
+			var near := _nearest_enemy(v)
+			if not near.is_empty():
+				tgt = near
+			else:
+				for bb in buildings:
+					if bb["tribe"]!=v["tribe"] and bb["tribe"]>=0 and bb["hp"]>0 and bb["pos"].distance_to(v["pos"])<70:
+						b = bb; break
+	if not tgt.is_empty() and tgt.get("alive",false):
+		var dist: float = v["pos"].distance_to(tgt["pos"])
+		if v["weapon"] in THROWING and dist>26.0 and dist<=_attack_range_px(v):
+			v["cooldown"]=1.4
+			_launch_projectile(v,tgt["pos"],tgt["id"],"villager" if v["task"]=="fight" else "animal")
 			return
-		for bb in buildings:
-			if bb["tribe"]!=v["tribe"] and bb["tribe"]>=0 and bb["hp"]>0 and bb["pos"].distance_to(v["pos"])<60:
-				b = bb; break
+		if dist>30.0:
+			v["state"]="go"; return
+		v["cooldown"]=1.1
+		# Melee/other path: rec124[melee] + rec102[weapon].
+		var raw := float(REC124[clampi(_skill(v,"melee"),0,9)] + int(WEAPON_BONUS.get(v["weapon"],0)))
+		var dmg := _resolve_damage(v,tgt,raw,false,dist)
+		_apply_hit(v,tgt,dmg,v["task"]!="fight")
+		return
 	if not b.is_empty() and b["hp"]>0:
-		b["hp"] -= dmg*0.5  # original: half damage to buildings
-		if b["hp"]<=0: _destroy_building(b, v)
+		var distb: float = v["pos"].distance_to(b["pos"])
+		if v["weapon"] in THROWING and distb>40.0 and distb<=_attack_range_px(v):
+			v["cooldown"]=1.4
+			_launch_projectile(v,b["pos"],b["id"],"building")
+			return
+		v["cooldown"]=1.1
+		var rawb := float(REC124[clampi(_skill(v,"melee"),0,9)] + int(WEAPON_BONUS.get(v["weapon"],0)))
+		var dmgb := _resolve_damage(v,b,rawb,true,distb)
+		if dmgb>0:
+			b["hp"]-=dmgb; _add_damage_number(b["pos"],dmgb)
+			if b["hp"]<=0: _destroy_building(b,v)
 
 func _destroy_building(b: Dictionary, attacker: Dictionary) -> void:
-	# Capture instead of destroy for kingdom bases / level 4.
-	if b["type"] in ["chief_hut","low_chief","hut","store"] and rng.randf()<0.75:
+	# Capture deterministic, only level 4 design + zamindari bases.
+	var capturable: bool = b["type"]=="low_chief" or \
+		(level_idx==3 and b["type"] in ["chief_hut","low_chief","hut","store"])
+	if capturable and int(attacker.get("tribe",-1))>=0 and b["tribe"]!=attacker["tribe"]:
 		b["tribe"] = attacker["tribe"]
 		b["hp"] = b["max_hp"]*0.5
+		b["built"] = true
 		if attacker["tribe"]==0:
 			_say("Captured "+BUILDINGS[b["type"]]["label"]+"!")
 			if level_idx==3 and not captured:
 				captured=true
+				timers["wave"]=20.0
 				_say("Enemy land captured! Survive 10 waves!")
 		return
+	var was_player_chief: bool = b["tribe"]==0 and b["type"]=="chief_hut"
 	b["hp"]=0; b["built"]=false
+	# Eject occupants.
+	for o in villagers:
+		if int(o.get("inside",-1))==b["id"]:
+			o["inside"]=-1; o["task"]="idle"; o["state"]="idle"
 	if b["tribe"]==0: _say(BUILDINGS[b["type"]]["label"]+" destroyed!")
+	if was_player_chief and chief_hut_at_start and level_idx!=3 and level_idx!=11 and game_over=="":
+		# Slot-1 lose substitute (identity UNKNOWN, labelled invented).
+		verdict_timer=2.0; verdict_won=false
 
-func _kill(v: Dictionary, killer: String) -> void:
+func _kill(v: Dictionary, killer: String, killer_id: int = -1) -> void:
 	if not v["alive"]: return
-	v["alive"]=false; v["corpse"]=true
+	v["alive"]=false; v["corpse"]=true; v["inside"]=-1
 	# Widow/widower free to remarry.
 	for sid in v["spouses"]:
 		var s := _villager_by_id(sid)
@@ -1910,14 +2831,15 @@ func _kill(v: Dictionary, killer: String) -> void:
 			s["spouses"].erase(v["id"])
 			if s["spouse"]==v["id"]: s["spouse"]=-1
 			s["mood"]=maxf(0,s["mood"]-30)
-			if killer!="":
-				_set_task(s,"fight",v["pos"])  # revenge
-				s["task"]="fight"
+			if killer_id>=0:
+				var k := _villager_by_id(killer_id)
+				if not k.is_empty() and k["alive"]:
+					_set_task(s,"fight",k["pos"],killer_id)  # revenge on killer
 	# Chief succession: chief's child, else player-chosen oldest.
 	if v["role"]=="chief":
 		for o in villagers:
-			if o["alive"] and o["tribe"]==v["tribe"]:
-				o["mood"] = maxf(0.0, o["mood"]-25.0)
+			if o["alive"] and o["tribe"]==v["tribe"] and o["age"]>=12:
+				o["mood"] = maxf(0.0, o["mood"]-25.0)  # adults only
 		var heir := {}
 		for o in villagers:
 			if o["alive"] and o["tribe"]==v["tribe"] and o["chief_child"] and o["age"]>=12:
@@ -1945,14 +2867,17 @@ func _kill(v: Dictionary, killer: String) -> void:
 func _kill_animal(a: Dictionary, hunter: Dictionary) -> void:
 	a["alive"]=false
 	var s: Dictionary = stocks[hunter["tribe"]]
-	if a["kind"] in ["cow","buffalo","goat"]:
-		s["meat"]+=8; s["leather"]+=2; s["bones"]+=3; s["food"]+=8
-	else:
-		# Meat pile then bones pile (original carcass nodes).
-		var t := _world_to_tile(a["pos"])
-		tile_id[t.y*map_w+t.x]=178
-		nodes["%d,%d"%[t.x,t.y]]={"type":4,"amount":15,"x":t.x,"y":t.y}
-		s["leather"]+=1
+	# Resource flow: carcass node (type 6, amounts [25,15,15] by
+	# species, order inferred) gathered for meat, decays to bones
+	# node type 7 amount 15; leather is carried to the store.
+	var t := _world_to_tile(a["pos"])
+	var amt := 25 if a["kind"] in ["deer","cow","buffalo"] else 15
+	tile_id[t.y*map_w+t.x]=178
+	nodes["%d,%d"%[t.x,t.y]]={"type":6,"amount":amt,"x":t.x,"y":t.y}
+	if hunter.has("cargo") and str(hunter.get("cargo",""))=="":
+		hunter["cargo"]="leather"
+		hunter["cargo_n"]=2 if a["kind"] in ["cow","buffalo","goat"] else 1
+		_go_deposit(hunter)
 
 func _birth(mother: Dictionary) -> void:
 	var hut := _nearest_building(mother["tribe"],"hut",mother["pos"])
@@ -1962,13 +2887,17 @@ func _birth(mother: Dictionary) -> void:
 	var father := _villager_by_id(mother["spouse"])
 	if not father.is_empty() and father["role"]=="chief":
 		child["chief_child"]=true
-		child["skill"]=8; child["max_hp"]=130; child["hp"]=130
+		for name in SKILL_NAMES: _set_skill(child,name,5)
+		child["max_hp"]=130; child["hp"]=130
 	if mother["tribe"]==0: _say("Baby born: "+child["name"])
 
 func _update_disease(v: Dictionary, dt: float) -> void:
-	if v["disease"]=="": return
+	# Counter decays when not exposed (original X()).
+	if v["disease"]=="":
+		v["disease_counter"]=maxf(0.0,float(v.get("disease_counter",0.0))-dt*2.0)
+		return
 	v["disease_t"]+=dt
-	v["hp"]-=dt*0.12
+	v["hp"]-=dt/1.6  # -1 HP per 32 ticks
 	match v["disease"]:
 		"red":
 			var s := _nearest_building(v["tribe"],"sanctuary",v["pos"])
@@ -1986,11 +2915,24 @@ func _update_disease(v: Dictionary, dt: float) -> void:
 				tile_id[t.y*map_w+t.x]=200
 				v["alive"]=false; v["corpse"]=false
 				if v["tribe"]==0: _say(v["name"]+" turned into a tree")
-	# Spread to nearby adults.
-	if rng.randf()<dt*0.003:
+	# Original spread: diseased adult adds +8 to disease counter of
+	# adult neighbours (3x3 tiles) every 8 ticks (0.4s); counter
+	# >=30 infects. Whole-building spread via inside flag. Defence
+	# spell protection blocks infection. Both tribes can spread.
+	v["disease_acc"]=float(v.get("disease_acc",0.0))+dt
+	if v["age"]>=12 and v["disease_acc"]>=0.4:
+		v["disease_acc"]=0.0
 		for o in villagers:
-			if o["alive"] and o["tribe"]==v["tribe"] and o["disease"]=="" and o["pos"].distance_to(v["pos"])<30:
-				o["disease"]=v["disease"]; o["disease_t"]=0.0; break
+			if not o["alive"] or o["id"]==v["id"] or o["age"]<12: continue
+			if o["disease"]!="" or sim_time<float(o.get("protect_until",-1.0)): continue
+			var near: bool = o["pos"].distance_to(v["pos"])<=44.0
+			var same_building: bool = int(v.get("inside",-1))>=0 and \
+				int(o.get("inside",-1))==int(v["inside"])
+			if near or same_building:
+				o["disease_counter"]=float(o.get("disease_counter",0.0))+8.0
+				if o["disease_counter"]>=30.0:
+					o["disease"]=v["disease"]; o["disease_t"]=0.0
+					o["disease_counter"]=0.0
 
 func _idle_behaviour(v: Dictionary) -> void:
 	var r := rng.randf()
@@ -2054,6 +2996,8 @@ func _update_animals(dt: float) -> void:
 		if not a["alive"] or a["caged"]: continue
 		a["age"]+=dt/60.0
 		if a["kind"]=="cow": a["milk"]=minf(1.0,a["milk"]+dt*0.02)
+		elif a["kind"]=="buffalo": a["milk"]=minf(1.0,a["milk"]+dt*0.012)
+		elif a["kind"]=="goat": a["milk"]=minf(1.0,a["milk"]+dt*0.008)
 		a["timer"]-=dt
 		if a["timer"]<=0:
 			a["timer"]=rng.randf_range(2,6)
@@ -2095,7 +3039,13 @@ func _update_animals(dt: float) -> void:
 					_fear_reaction(prey,a["pos"],a["id"])
 		# Livestock babies.
 		if a["tribe"]>=0 and a["age"]>3 and rng.randf()<dt*0.0006:
-			_add_animal(a["kind"],a["pos"]+Vector2(14,8),a["tribe"])
+			var byres := 0; var herd_n := 0
+			for b in buildings:
+				if b["tribe"]==a["tribe"] and b["type"]=="byre" and b["hp"]>0: byres+=1
+			for o in animals:
+				if o["alive"] and o["tribe"]==a["tribe"]: herd_n+=1
+			if herd_n < maxi(1,byres)*10:
+				_add_animal(a["kind"],a["pos"]+Vector2(14,8),a["tribe"])
 	animals = animals.filter(func(a): return a["alive"])
 
 func _nearest_villager(pos: Vector2, radius: float) -> Dictionary:
@@ -2114,12 +3064,21 @@ func _fear_reaction(v: Dictionary, from_pos: Vector2, animal_id: int = -1) -> vo
 		_set_task(v,"flee",hut["pos"] if not hut.is_empty() else _village_center(v["tribe"]))
 
 func _respawn_animals() -> void:
-	# Deer/boar return from jungle homes after hunting (original rule).
+	# Wild animals return per level home/cap/mix data; none extra in
+	# levels whose mix is empty (q0/q3 setup animals only).
+	var mix: Array = level_animal.get("mix",[0,0,0,0,0])
+	var cap_total := int(level_animal.get("homes",0)) * int(level_animal.get("cap",0))
+	if cap_total<=0: return
 	var wild := 0
 	for a in animals:
 		if a["tribe"]==-1: wild+=1
-	if wild<22:  # original: 22 animal slots
-		_add_animal(["deer","boar","deer","deer","boar","tiger"][rng.randi()%6],_random_land(),-1)
+	if wild>=cap_total: return
+	var species := ["deer","boar","tiger","saber","small"]
+	var bag: Array = []
+	for i in mini(5,mix.size()):
+		for j in int(mix[i]): bag.append(species[i])
+	if bag.is_empty(): return
+	_add_animal(bag[rng.randi()%bag.size()],_random_land(),-1)
 
 func _day_fraction() -> float:
 	# 180s day cycle (year is 60s): night is a short part, not half the game.
@@ -2151,51 +3110,161 @@ func _update_world(dt: float) -> void:
 		if b["fire"]>0:
 			b["fire"]-=dt; b["hp"]-=dt*3
 			if b["hp"]<=0: _destroy_building(b,{"tribe":1-b["tribe"]})
-	# Node regrowth.
-	if rng.randf()<dt*0.2:
+	# Node regrowth +1 per 512 ticks (25.6s) to own cap, map node
+	# types 1-5 (caps 20/20/20/15/25). Carcass type 6 decays -1 per
+	# 128 ticks (6.4s) to bones node type 7 amount 15; type 7 and
+	# carcass do not regenerate.
+	node_regen_acc += dt
+	if node_regen_acc>=25.6:
+		node_regen_acc=0.0
 		for key in nodes.keys():
-			if nodes[key]["type"]<=3:
-				nodes[key]["amount"]=mini(25,nodes[key]["amount"]+1)
-	# Wave defence level 4.
-	if level_idx==3 and captured and not wave_active:
+			var nd: Dictionary = nodes[key]
+			if int(nd["type"])>=1 and int(nd["type"])<=5:
+				nd["amount"]=mini(NODE_CAPS[int(nd["type"])-1],int(nd["amount"])+1)
+	carcass_acc += dt
+	if carcass_acc>=6.4:
+		carcass_acc=0.0
+		for key in nodes.keys():
+			var nd2: Dictionary = nodes[key]
+			if int(nd2["type"])==6:
+				nd2["amount"]=int(nd2["amount"])-1
+				if int(nd2["amount"])<=0:
+					nd2["type"]=7; nd2["amount"]=15
+					tile_id[int(nd2["y"])*map_w+int(nd2["x"])]=179
+	# Enemy weapon stock grants (rec277/278): at tick
+	# rec*1000/(1+3d) enemy stock gets stone axe, later bone
+	# mace+tomahawk (5000). Hard (d=1) is 4x earlier. 255 = never.
+	var qq: int = int(LEVELS[level_idx]["q"])
+	if qq>=0 and qq<12:
+		for tribe in [1,2]:
+			if _count_tribe(tribe)==0: continue
+			var div := float(1+3*difficulty)
+			if enemy_stock_stage[tribe]==0 and REC277[qq]<255 and \
+					level_elapsed >= float(REC277[qq])*1000.0/div/20.0:
+				enemy_stock_stage[tribe]=1
+				stocks[tribe]["weapons"]["stone axe"]=5000
+			if enemy_stock_stage[tribe]<=1 and REC278[qq]<255 and \
+					level_elapsed >= float(REC278[qq])*1000.0/div/20.0:
+				enemy_stock_stage[tribe]=2
+				stocks[tribe]["weapons"]["bone mace"]=5000
+				stocks[tribe]["weapons"]["tomahawk"]=5000
+	# Wave survival: all attackers dead or retreated (not a timer).
+	if wave_active:
+		var remaining := 0
+		for aid in wave_attacker_ids:
+			var av := _villager_by_id(int(aid))
+			if not av.is_empty() and av["alive"] and av["task"]=="fight":
+				remaining += 1
+		if remaining==0:
+			wave_active=false
+			wave_attacker_ids.clear()
+			if level_idx==3 and captured:
+				waves_survived+=1
+				_say("Wave survived: %d / 10" % waves_survived)
+	# Enemy build-order AI tick (one action per tick, per level).
+	for tribe in [1,2]:
+		if _count_tribe(tribe)==0: continue
+		enemy_build_timer[tribe]-=dt
+		if enemy_build_timer[tribe]<=0:
+			var q: int = int(LEVELS[level_idx]["q"])
+			enemy_build_timer[tribe]=ENEMY_AI_TICK[q] if q>=0 and q<12 else 25.0
+			_enemy_build_action(tribe)
+	if level_idx==3 and captured and not wave_active and waves_survived<10:
 		timers["wave"]-=dt
 		if timers["wave"]<=0:
 			timers["wave"]=75.0
 			_send_wave(1, 4+waves_survived)
-	elif level_idx!=3 and _count_tribe(1)>0 and level_idx!=11:
+	elif level_idx!=3 and _count_tribe(1)>0 and level_idx!=11 and not wave_active:
 		timers["wave"]-=dt
 		if timers["wave"]<=0:
 			var q: int = int(LEVELS[level_idx]["q"])
-			timers["wave"] = 105.0 if difficulty==1 and q>=0 and q<=6 else 150.0
+			# Interval aQ/4+rand(3aQ/2) shape; aQ exact UNKNOWN, 200s base
+			# invented, hard q<=6 shorter, q7-11 hard does not shorten.
+			var aq := 200.0
+			if difficulty==1 and q>=0 and q<=6: aq=150.0
+			timers["wave"] = aq/4.0 + rng.randf()*1.5*aq
 			var base := 3; var wmax := 7
 			if q>=0 and q<12:
 				base = WAVE_TABLE[q][0]; wmax = WAVE_TABLE[q][1]
-			if difficulty==1: base += 1; wmax += 1  # original hard: +1
-			var size: int = clampi(base + int(sim_time/240.0), base, wmax)
-			_send_wave(1, size)
+			if difficulty==1: base += 1; wmax += 1
+			var x: int = clampi(base + int(level_elapsed/240.0), base, wmax)
+			_send_wave(1, x)
 
-func _send_wave(tribe: int, size: int) -> void:
-	# Zisan 29 Dec: enemy attacks only after at least 40 years
-	# (1 min = 1 year). Level 4 capture-defend waves are its design.
+func _enemy_build_action(tribe: int) -> void:
+	# One action: repair <max/4, else upgrade, else next build order.
+	for b in buildings:
+		if b["tribe"]==tribe and b["hp"]>0 and b["hp"]<b["max_hp"]/4.0:
+			for v in villagers:
+				if v["tribe"]==tribe and v["alive"] and v["task"]=="idle" and v["age"]>=12:
+					_set_task(v,"repair",b["pos"],b["id"]); return
+			return
+	for b in buildings:
+		if b["tribe"]==tribe and b["built"] and int(b["level"])<3 and b["type"] in ["training","tower","chief_hut"]:
+			var cost: Array = BUILDINGS[b["type"]]["up"]
+			if _pay(tribe,cost):
+				_upgrade_building(b)
+			return
+	# Next building in order that tribe does not yet have enough of.
+	for step in ENEMY_BUILD_ORDER.size():
+		var idx: int = (int(enemy_build_idx[tribe])+step) % ENEMY_BUILD_ORDER.size()
+		var bname: String = ENEMY_BUILD_ORDER[idx]
+		var want := ENEMY_BUILD_ORDER.count(bname)
+		var have := 0
+		for b in buildings:
+			if b["tribe"]==tribe and b["type"]==bname and b["hp"]>0: have+=1
+		if have>=want: continue
+		var cost2: Array = BUILDINGS[bname]["cost"]
+		if not _pay(tribe,cost2): return
+		enemy_build_idx[tribe]=idx+1
+		var c := _village_center(tribe)
+		var t := _world_to_tile(c)+Vector2i(rng.randi_range(-26,26),rng.randi_range(-20,20))
+		t.x=clampi(t.x,3,map_w-8); t.y=clampi(t.y,3,map_h-8)
+		_clear_area(t,5)
+		var bi := _add_building(bname,tribe,t,1,false)
+		var assigned := 0
+		for v in villagers:
+			if assigned>=3: break
+			if v["tribe"]==tribe and v["alive"] and v["task"]=="idle" and v["age"]>=12:
+				_set_task(v,"build",buildings[bi]["pos"],buildings[bi]["id"])
+				assigned+=1
+		return
+
+func _send_wave(tribe: int, x: int) -> void:
+	# Zisan: no enemy attack before year 40 (level 4 waves exempt).
 	if level_elapsed < 40.0*60.0 and not (level_idx==3 and captured):
 		return
-	wave_active=true
+	if wave_active: return
+	# Original: attackers = x/2 + rand(x+1).
+	var size: int = x/2 + rng.randi()%(x+1)
+	if size<=0: size=1
+	var q: int = int(LEVELS[level_idx]["q"])
+	var cap := 9
+	if q>=0 and q<12: cap = WAVE_SKILL_CAP[q][difficulty]
 	var target := _weakest_base(0)
 	var sent := 0
+	wave_attacker_ids.clear()
 	for v in villagers:
 		if sent>=size: break
-		if v["alive"] and v["tribe"]==tribe and v["age"]>=14:
-			if v["weapon"]=="": _take_weapon(v)
-			_set_task(v,"fight",target)
-			sent+=1
-	if tribe==1: _say("Enemy wave attacking!")
-	# Count survival when wave attackers gone/dead/retreated (checked in AI).
-	get_tree().create_timer(45.0).timeout.connect(func():
-		if wave_active:
-			wave_active=false
-			if level_idx==3 and captured:
-				waves_survived+=1
-				_say("Wave survived: %d / 10" % waves_survived))
+		if not v["alive"] or v["tribe"]!=tribe or v["age"]<14: continue
+		if v["role"] in ["chief","cook","father","shaman"]: continue
+		var cs := maxi(_skill(v,"melee"),_skill(v,"throwing"))
+		if cs < cap/2: continue
+		if _skill(v,"melee")>cap: _set_skill(v,"melee",cap)
+		if _skill(v,"throwing")>cap: _set_skill(v,"throwing",cap)
+		if v["weapon"]=="": _take_weapon(v)
+		if v["weapon"]=="": v["weapon"]="club"
+		_set_task(v,"fight",target)
+		wave_attacker_ids.append(v["id"])
+		sent+=1
+	# If short, new soldiers spawn at rally point (original).
+	while sent<size:
+		var nv := _add_villager(tribe,_village_center(tribe)+Vector2(rng.randf_range(-40,40),rng.randf_range(-25,25)),25,true)
+		_set_skill(nv,"melee",maxi(1,cap/2))
+		_set_task(nv,"fight",target)
+		wave_attacker_ids.append(nv["id"])
+		sent+=1
+	wave_active = sent>0
+	if tribe==1 and wave_active: _say("Enemy wave attacking!")
 
 func _weakest_base(tribe: int) -> Vector2:
 	var best := _village_center(tribe); var best_score := 1e18
@@ -2212,8 +3281,7 @@ func _weakest_base(tribe: int) -> Vector2:
 func _enemy_ai() -> void:
 	for tribe in [1,2]:
 		if _count_tribe(tribe)==0: continue
-		var s: Dictionary = stocks[tribe]
-		s["wood"]+=2; s["stone"]+=1; s["food"]+=2  # gathering abstraction, same economy
+		# No free income: enemy gathers/builds from huge starting stock.
 		for v in villagers:
 			if not v["alive"] or v["tribe"]!=tribe: continue
 			if v["task"]=="idle":
@@ -2221,13 +3289,17 @@ func _enemy_ai() -> void:
 				if v["role"] in ["cook","father","shaman","armourer","dj","herdsman","guard","scout"]:
 					_resume_role(v)
 				elif r<0.30:
-					var kind: String = ["wood","stone","food"][rng.randi()%3]
-					_set_task(v,kind,_find_resource(v["pos"],kind)); v["repeat"]=kind
+					var kind: String = ["wood","stone","food","bones"][rng.randi()%4]
+					var rp := _find_resource(v["pos"],kind)
+					if rp.is_finite():
+						_set_task(v,kind,rp); v["repeat"]=kind
+						v["gather_pos"]=rp
+						var gt2 := _world_to_tile(rp); v["gather_tile"]=[gt2.x,gt2.y]
 				elif r<0.42:
 					v["role"]="farmer"; _set_task(v,"rice",_nearest_field(v)); v["repeat"]="rice"
 				elif r<0.55:
 					var b:=_nearest_building(tribe,"training",v["pos"])
-					if not b.is_empty(): _set_task(v,"train",b["pos"],b["id"])
+					if not b.is_empty(): _assign_worker(v,b)
 				elif r<0.65:
 					_try_marry(v)
 				elif r<0.75:
@@ -2241,25 +3313,31 @@ func _enemy_ai() -> void:
 				for v in villagers:
 					if v["tribe"]==tribe and v["task"]=="idle":
 						_set_task(v,"repair",b["pos"],b["id"]); break
-		# Intelligent attacks: weak base, night raid, crop burn, cattle theft, spells.
-		# None before year 40 (enemy still builds/lives/defends).
+		# Intelligent attacks by walking units (no teleport effects,
+		# no extra wave roll stacking on the timer wave).
 		var roll := rng.randf() if level_elapsed>=40.0*60.0 else 1.0
-		if roll<0.10:
-			_send_wave(tribe, 3+rng.randi()%4+(2 if difficulty else 0))
-		elif roll<0.14 and _is_night():
+		if roll<0.04 and _is_night() and not wave_active:
 			_send_wave(tribe, 4)
 			_say("Night raid!")
-		elif roll<0.17:
-			for f in fields:
-				if f["tribe"]==0: f["stage"]=0.0
-			_say("Enemy burned your rice fields!")
-		elif roll<0.20:
+		elif roll<0.08:
+			for v in villagers:
+				if v["alive"] and v["tribe"]==tribe and v["task"]=="idle" and v["age"]>=14:
+					var fp := _weakest_base(0)
+					for f in fields:
+						if f["tribe"]==0: fp=f["pos"]; break
+					_set_task(v,"raid_crop",fp); break
+		elif roll<0.12:
 			for a in animals:
 				if a["alive"] and a["tribe"]==0 and a["kind"] in ["cow","goat"]:
-					a["tribe"]=tribe; a["target"]=_village_center(tribe)
-					_say("Enemy stole livestock!"); break
-		elif roll<0.24:
-			_cast_spell(tribe,["fire","crop curse","tree disease","disease"][rng.randi()%4],_weakest_base(0))
+					for v in villagers:
+						if v["alive"] and v["tribe"]==tribe and v["task"]=="idle" and v["age"]>=14:
+							_set_task(v,"steal_cattle",a["pos"],a["id"]); break
+					break
+		elif roll<0.16:
+			for v in villagers:
+				if v["alive"] and v["tribe"]==tribe and v["role"]=="shaman":
+					v["spell_name"]=["fire","crop curse","tree disease","disease"][rng.randi()%4]
+					_set_task(v,"spell_cast",_weakest_base(0)); break
 		# Retreat if half of attackers dead is handled by fear/mood; send wounded home.
 		for v in villagers:
 			if v["alive"] and v["tribe"]==tribe and v["hp"]<v["max_hp"]*0.3 and v["task"]=="fight":
@@ -2289,47 +3367,74 @@ func _random_event() -> void:
 func _psychology() -> void:
 	for v in villagers:
 		if not v["alive"]: continue
+		# Psychology never overrides player orders, work, or slot-0
+		# roles (cook/father/shaman/armourer/dj/herdsman/chief).
+		if v["task"]!="idle" or v.get("player_order",false): continue
+		if v["role"] in ["chief","cook","father","shaman","armourer","dj","herdsman","shopkeeper","low_chief"]: continue
 		var r := rng.randf()
-		if r<0.03 and v["task"]=="idle":
-			# Quarrel; chief settles.
+		if r<0.03:
+			# Quarrel; chief settles only if the chief is idle.
 			_set_task(v,"quarrel",v["pos"])
 			var chief := _villager_by_id(chief_id[v["tribe"]])
-			if not chief.is_empty(): _set_task(chief,"move",v["pos"])
+			if not chief.is_empty() and chief["task"]=="idle":
+				_set_task(chief,"move",v["pos"])
 		elif r<0.05 and v["hunger"]<45:
-			_set_task(v,"steal",v["pos"])  # food stealing
+			_set_task(v,"steal",v["pos"])  # food stealing (from stock)
 		elif r<0.07:
-			v["task"]="sleep"; v["state"]="work"; v["timer"]=0.0  # laziness
+			# Laziness: go home and sleep properly, not on the spot.
+			var hut := _home_for(v)
+			_set_task(v,"sleep",hut["pos"] if not hut.is_empty() else v["pos"],
+				hut["id"] if not hut.is_empty() else -1)
 		elif r<0.10:
 			# Friendship with nearby co-worker; jealousy/pride flavour via mood.
 			for o in villagers:
 				if o["alive"] and o["id"]!=v["id"] and o["tribe"]==v["tribe"] and o["pos"].distance_to(v["pos"])<50:
-					v["friend"]=o["id"]; v["mood"]=clampf(v["mood"]+3,0,100); break
+					v["friend"]=o["id"]; v["mood"]=clampf(v["mood"]+3,0,99); break
 		elif r<0.12 and v["gender"]=="F":
-			v["mood"]=clampf(v["mood"]-2,0,100)  # jealousy
+			v["mood"]=clampf(v["mood"]-2,0,99)  # jealousy
 	# Parents teach children.
 	for v in villagers:
 		if v["alive"] and v["age"]>=14 and v["spouses"].size()>0 and rng.randf()<0.02:
 			for o in villagers:
-				if o["alive"] and o["age"]<12 and o["family"]==v["family"]:
+				if o["alive"] and o["age"]<12 and o["family"]==v["family"] and o["task"]=="idle":
 					_set_task(o,"story",v["pos"]+Vector2(14,6)); break
 
 func _check_win_lose() -> void:
 	if game_over!="": return
-	if _count_tribe(0)==0:
-		game_over="Defeat"
-		_show_end(false)
+	if verdict_timer>0.0:
+		verdict_timer-=get_process_delta_time()*game_speed
+		if verdict_timer<=0.0:
+			game_over="Victory" if verdict_won else "Defeat"
+			_show_end(verdict_won)
 		return
-	if level_idx==3 and captured and waves_survived>=10:
-		game_over="Victory"; _show_end(true); return
-	if level_idx!=11 and _count_tribe(1)==0 and _count_tribe(2)==0 and level_idx!=0:
-		# Enemy buildings also gone or captured.
+	if _count_tribe(0)==0:
+		verdict_timer=2.0; verdict_won=false; return
+	var won := false
+	if level_idx==0:
+		# Tutorial scripted objective substitute (labelled): build
+		# Store + Kitchen + Hut as tutorial teaches.
+		won = _find_building(0,"store")>=0 and _find_building(0,"kitchen")>=0 and _find_building(0,"hut")>=0
+	elif level_idx==3:
+		won = captured and waves_survived>=10
+	elif level_idx==11:
+		# Peaceful village goal (PLAN design decision, labelled).
+		won = _count_tribe(0)>=20 and _find_building(0,"church")>=0 and \
+			_find_building(0,"kitchen")>=0 and _find_building(0,"byre")>=0
+	else:
+		# Destroy-all: enemy buildings alone (q1/q4/q6 original flag;
+		# q2/q5/q7-10 + themed labelled substitute). Enemy people may live.
 		var enemy_b := 0
 		for b in buildings:
 			if b["tribe"]>0 and b["hp"]>0: enemy_b+=1
-		if enemy_b==0:
-			game_over="Victory"; _show_end(true)
+		won = enemy_b==0 and (_count_tribe(1)>0 or _count_tribe(2)>0 or level_idx>=12)
+	if won:
+		verdict_timer=2.0; verdict_won=true
 
 func _show_end(won: bool) -> void:
+	# Mission-end autosave (original) + campaign carryover snapshot.
+	save_game(0)
+	if won and level_idx in [0,5]:
+		_save_carryover(level_idx)
 	for v in villagers:
 		if v["tribe"]==0: v["pride"]=30.0
 	var v := _menu_box("Victory!" if won else "Defeat")
@@ -2341,7 +3446,7 @@ func _update_fog() -> void:
 	for v in villagers:
 		if v["tribe"]!=0 or not v["alive"]: continue
 		var c := _world_to_tile(v["pos"])
-		var radius := 30 if v["role"]=="scout" else 24
+		var radius := 24+_skill(v,"scout") if v["role"]=="scout" else 24
 		for y in range(maxi(0,c.y-radius),mini(map_h,c.y+radius+1)):
 			for x in range(maxi(0,c.x-radius),mini(map_w,c.x+radius+1)):
 				if Vector2(x-c.x,y-c.y).length()<=radius:
@@ -2368,46 +3473,92 @@ func _ser(v):
 	return v
 
 func save_game(slot: int) -> void:
-	var data := {"level":level_idx,"map_w":map_w,"map_h":map_h,"time":sim_time,
+	var data := {"version":2,"level":level_idx,"map_w":map_w,"map_h":map_h,
+		"time":sim_time,"level_elapsed":level_elapsed,"next_id":next_id,
 		"tiles":Array(tile_id),"explored":Array(explored),"bridges":bridges.keys(),
+		"nodes":_ser(nodes),
 		"villagers":_ser(villagers),"animals":_ser(animals),"buildings":_ser(buildings),
 		"fields":_ser(fields),"graves":_ser(graves),"traps":_ser(traps),
-		"stocks":_ser(stocks),"chief":chief_id,"captured":captured,"waves":waves_survived}
+		"stocks":_ser(stocks),"chief":chief_id,"captured":captured,"waves":waves_survived,
+		"wave_active":wave_active,"wave_attackers":wave_attacker_ids,
+		"fish_dead_until":fish_dead_until,"difficulty":difficulty,"game_speed":game_speed,
+		"camera":[camera.position.x,camera.position.y],"zoom":camera.zoom.x,
+		"selected":selected_list,"selected_building":selected_building,
+		"timers":timers,"enemy_build_idx":enemy_build_idx,"enemy_build_timer":enemy_build_timer,
+		"projectiles":_ser(projectiles),"level_animal":level_animal,
+		"chief_hut_at_start":chief_hut_at_start,"game_over":game_over}
 	var f := FileAccess.open("user://save%d.json"%slot,FileAccess.WRITE)
-	f.store_string(JSON.stringify(data))
-	_say("Saved slot %d"%slot)
+	if f:
+		f.store_string(JSON.stringify(data))
+		if slot>0: _say("Saved slot %d"%slot)
 
 func _deser_pos(a) -> Vector2:
 	return Vector2(float(a[0]),float(a[1])) if a is Array and a.size()>=2 else Vector2.ZERO
 
 func load_game(slot: int) -> void:
-	var path := "user://save%d.json"%slot
+	var path := "user://save%d.json" % slot
 	if not FileAccess.file_exists(path):
 		_say("No save in slot %d"%slot); return
 	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
-	if not (data is Dictionary): return
-	start_level(int(data["level"]))
-	map_w=int(data["map_w"]); map_h=int(data["map_h"]); sim_time=float(data["time"])
+	if not (data is Dictionary) or int(data.get("version",0))!=2:
+		_say("Save slot %d is old or corrupt"%slot); return
+	if int(data["map_w"])*int(data["map_h"]) != (data["tiles"] as Array).size():
+		_say("Save slot %d is corrupt (map size)"%slot); return
+	# Load without running level setup: no forced villages/roles/timers leak.
+	level_idx=int(data["level"]); map_w=int(data["map_w"]); map_h=int(data["map_h"])
+	sim_time=float(data["time"]); level_elapsed=float(data.get("level_elapsed",0.0))
+	next_id=int(data.get("next_id",1))
 	tile_id=PackedByteArray(data["tiles"]); explored=PackedByteArray(data["explored"])
 	bridges.clear()
 	for k in data["bridges"]: bridges[k]=true
+	nodes=data.get("nodes",{})
 	villagers=data["villagers"]; animals=data["animals"]; buildings=data["buildings"]
 	fields=data["fields"]; graves=data["graves"]; traps=data["traps"]; stocks=data["stocks"]
+	chief_id=data.get("chief",[-1,-1,-1])
+	for i in chief_id.size(): chief_id[i]=int(chief_id[i])
+	captured=bool(data.get("captured",false)); waves_survived=int(data.get("waves",0))
+	wave_active=bool(data.get("wave_active",false))
+	wave_attacker_ids=data.get("wave_attackers",[])
+	fish_dead_until=float(data.get("fish_dead_until",-1.0))
+	difficulty=int(data.get("difficulty",0)); game_speed=float(data.get("game_speed",1.0))
+	timers=data.get("timers",timers)
+	enemy_build_idx=data.get("enemy_build_idx",[0,0,0])
+	enemy_build_timer=data.get("enemy_build_timer",[8.0,8.0,8.0])
+	level_animal=data.get("level_animal",level_animal)
+	chief_hut_at_start=bool(data.get("chief_hut_at_start",false))
+	game_over=str(data.get("game_over",""))
+	projectiles=data.get("projectiles",[])
+	for pr in projectiles:
+		pr["pos"]=_deser_pos(pr["pos"]); pr["from"]=_deser_pos(pr["from"]); pr["to"]=_deser_pos(pr["to"])
+	damage_numbers.clear(); verdict_timer=-1.0
 	for v in villagers:
-		v["pos"]=_deser_pos(v["pos"]); v["target"]=_deser_pos(v["target"])
-		v["target_pos"]=_deser_pos(v["target_pos"]); v["home"]=_deser_pos(v["home"])
+		for k in ["pos","target","target_pos","home","prev_pos","gather_pos"]:
+			if v.has(k): v[k]=_deser_pos(v[k])
+		v["id"]=int(v["id"]); v["tribe"]=int(v["tribe"])
+		v["target_id"]=int(v.get("target_id",-1)); v["inside"]=int(v.get("inside",-1))
+		v["home_id"]=int(v.get("home_id",-1)); v["spouse"]=int(v.get("spouse",-1))
+		if not v.has("skills"): v["skills"]=_new_skills(2)
 	for a in animals:
 		a["pos"]=_deser_pos(a["pos"]); a["target"]=_deser_pos(a["target"]); a["home"]=_deser_pos(a["home"])
+		a["id"]=int(a["id"]); a["tribe"]=int(a["tribe"])
 	for b in buildings:
 		b["pos"]=_deser_pos(b["pos"])
 		b["tile"]=Vector2i(int(b["tile"][0]),int(b["tile"][1]))
+		b["id"]=int(b["id"]); b["tribe"]=int(b["tribe"]); b["level"]=int(b["level"])
 	for f in fields: f["pos"]=_deser_pos(f["pos"])
 	for g in graves: g["pos"]=_deser_pos(g["pos"])
 	for t in traps: t["pos"]=_deser_pos(t["pos"])
-	_register_nodes()
-	camera.position=_village_center(0)
+	selected_list=data.get("selected",[])
+	selected_building=int(data.get("selected_building",-1))
+	build_mode=""; spell_mode=""
+	in_game=true; paused=false
+	menu_panel.visible=false; build_panel.visible=false
+	camera.position=_deser_pos(data.get("camera",[0,0]))
+	var z := float(data.get("zoom",3.0)); camera.zoom=Vector2(z,z)
+	_clamp_camera()
+	objective_text=_objective_for(level_idx)
 	_say("Loaded slot %d"%slot)
-	_refresh_hud(); queue_redraw()
+	_refresh_minimap(); _refresh_hud(); queue_redraw()
 
 # ---------------------------------------------------------------- input
 func _screen_to_world(screen: Vector2) -> Vector2:
@@ -2431,9 +3582,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index==MOUSE_BUTTON_WHEEL_UP and mb.pressed:
-			var z:=clampf(roundf(camera.zoom.x)+1,2,6); camera.zoom=Vector2(z,z); _clamp_camera(); queue_redraw()
+			var z:=clampf(roundf(camera.zoom.x)+1,1,6); camera.zoom=Vector2(z,z); _clamp_camera(); queue_redraw()
 		elif mb.button_index==MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
-			var z:=clampf(roundf(camera.zoom.x)-1,2,6); camera.zoom=Vector2(z,z); _clamp_camera(); queue_redraw()
+			var z:=clampf(roundf(camera.zoom.x)-1,1,6); camera.zoom=Vector2(z,z); _clamp_camera(); queue_redraw()
 		elif mb.button_index==MOUSE_BUTTON_MIDDLE:
 			cam_dragging=mb.pressed; drag_start=mb.position; cam_start=camera.position
 		elif mb.button_index==MOUSE_BUTTON_LEFT:
@@ -2465,19 +3616,35 @@ func _place_build_mode(world: Vector2) -> void:
 	if build_mode=="bridge":
 		if not _is_water(t.x,t.y):
 			_say("Bridge must be on water"); return
-		# Armoury worker builds it.
+		# Armoury worker builds it; wood paid from store stock.
 		var worker := {}
 		for v in villagers:
-			if v["tribe"]==0 and v["role"]=="armourer": worker=v
+			if v["tribe"]==0 and v["role"]=="armourer" and v["age"]>=12: worker=v
 		if worker.is_empty():
 			var sel:=_selected_villagers()
-			if not sel.is_empty(): worker=sel[0]
-		if not worker.is_empty():
-			_set_task(worker,"bridge",world)
+			for v in sel:
+				if v["age"]>=12: worker=v; break
+		if worker.is_empty():
+			_say("Select a worker (or assign an armourer) for the bridge"); return
+		if not _pay(0,[5,0,0]):
+			_say("Bridge needs 5 wood"); return
+		_set_task(worker,"bridge",world,-1,"player")
 		build_mode=""; return
 	if build_mode=="trap":
-		traps.append({"pos":world,"tribe":0,"animal":-1})
-		build_mode=""; _say("Tiger pit trap set"); return
+		# Pit trap cost 5 wood 10 stone (original trap table);
+		# a worker walks there and places it, not instant/free.
+		var tw := {}
+		for v in _selected_villagers():
+			if v["age"]>=12: tw=v; break
+		if tw.is_empty():
+			for v in villagers:
+				if v["tribe"]==0 and v["role"]=="armourer" and v["age"]>=12: tw=v; break
+		if tw.is_empty():
+			_say("Select a worker to place the pit trap"); return
+		if not _pay(0,TRAP_COSTS["pit"]):
+			_say("Pit trap needs 5 wood 10 stone"); return
+		_set_task(tw,"trap",world,-1,"player")
+		build_mode=""; _say(tw["name"]+" placing pit trap"); return
 	var d: Dictionary = BUILDINGS[build_mode]
 	if not _pay(0,d["cost"]):
 		_say("Not enough wood/stone/bones"); return
@@ -2555,6 +3722,9 @@ func _refresh_hud() -> void:
 	var sel := _selected_villagers()
 	if sel.size()==1:
 		var v: Dictionary = sel[0]
+		lines.append("Skills melee %d throw %d labour %d armour %d cook %d dj %d shaman %d guard %d scout %d" % [
+			_skill(v,"melee"),_skill(v,"throwing"),_skill(v,"labour"),_skill(v,"armourer"),
+			_skill(v,"cook"),_skill(v,"dj"),_skill(v,"shaman"),_skill(v,"guard"),_skill(v,"scout")])
 		lines.append("%s, %d, %s, %s skin, %s, task %s, mood %d hunger %d tired %d HP %d %s %s" % [
 			v["name"],int(v["age"]),v["gender"],v["skin"],v["role"],v["task"],
 			int(v["mood"]),int(v["hunger"]),int(v["tired"]),int(v["hp"]),
@@ -2641,9 +3811,9 @@ func _showcase() -> void:
 	_add_building("low_chief",0,ct+Vector2i(4,-8),1,true)
 	_add_building("hut",0,ct+Vector2i(-12,3),1,true)
 	_add_building("sanctuary",0,ct+Vector2i(-6,3),1,true)
-	for i in animals.size():
-		if animals[i]["kind"] in ["cow","buffalo","goat"]:
-			animals[i]["pos"]=camera.position+Vector2(-90+i*36,86)
+	var kinds := ["cow","buffalo","goat","goat"]
+	for i in kinds.size():
+		_add_animal(kinds[i],camera.position+Vector2(-90+i*40,86),0)
 	var sel: Array=[]
 	for v in villagers:
 		if v["tribe"]==0 and sel.size()<8: sel.append(v["id"])
@@ -2685,6 +3855,21 @@ func _draw() -> void:
 					draw_texture(new_tex["bridge"],pos)
 				else:
 					draw_rect(Rect2(pos,Vector2(TILE_W,TILE_H)),Color(0.45,0.30,0.16))
+	# Resource node amount stage (rec85 [2,4,7,10]/10): dots show
+	# how full the node is (<=20/40/70/100%).
+	for key in nodes.keys():
+		var nd: Dictionary = nodes[key]
+		var np := _tile_center(int(nd["x"]),int(nd["y"]))
+		if not _visible(np,origin,vp): continue
+		var cap := 25.0
+		if int(nd["type"])>=1 and int(nd["type"])<=5:
+			cap = float(NODE_CAPS[int(nd["type"])-1])
+		elif int(nd["type"])==7:
+			cap = 15.0
+		var frac := clampf(float(nd["amount"])/cap,0.0,1.0)
+		var stage := 1 if frac<=0.2 else 2 if frac<=0.4 else 3 if frac<=0.7 else 4
+		for di in stage:
+			draw_circle(np+Vector2(-6+di*4,6),1.6,Color(1,0.95,0.6,0.9))
 	# Rice fields, graves, traps.
 	for f in fields:
 		if not _visible(f["pos"],origin,vp): continue
@@ -2746,13 +3931,8 @@ func _draw() -> void:
 	for v in vs:
 		if not v["alive"] or not _visible(v["pos"],origin,vp): continue
 		var p: Vector2=v["pos"]
-		if int(v.get("inside",-1))>=0 and v["state"]=="work":
-			# Inside building: sprite hidden, task icon above roof.
-			var bb := _building_by_id(int(v["inside"]))
-			if not bb.is_empty() and icon_tex.has(v["task"]):
-				var it2: Texture2D=icon_tex[v["task"]]
-				draw_texture_rect(it2,Rect2(bb["pos"]+Vector2(-7,-52),Vector2(13,15)),false)
-			continue
+		# Courtyard workers stay VISIBLE inside the building yard
+		# (original video), task icon above head as usual.
 		if v["id"] in selected_list:
 			draw_set_transform(p,0,Vector2(1,0.45))
 			draw_arc(Vector2.ZERO,9,0,TAU,24,Color(0.4,1,0.3),1.2)
@@ -2795,6 +3975,15 @@ func _draw() -> void:
 		if v["hp"]<v["max_hp"]*0.6:
 			draw_rect(Rect2(p+Vector2(-8,-36),Vector2(16,3)),Color(0.4,0,0))
 			draw_rect(Rect2(p+Vector2(-8,-36),Vector2(16*v["hp"]/v["max_hp"],3)),Color.GREEN)
+	# Projectiles in flight (parabola) + floating damage numbers.
+	for pr in projectiles:
+		var pp: Vector2 = pr["pos"]
+		var dirv: Vector2 = (pr["to"]-pr["from"]).normalized()
+		draw_line(pp-dirv*9,pp+dirv*3,Color(0.35,0.22,0.10),2.0)
+		draw_circle(pp,2.2,Color(0.85,0.80,0.70))
+	for dn in damage_numbers:
+		draw_string(ThemeDB.fallback_font,dn["pos"],str(dn["text"]),
+			HORIZONTAL_ALIGNMENT_CENTER,-1,11,Color(1,0.9,0.3))
 	# Night: dark-blue tint (never pure black on explored land) with
 	# warm light radius around buildings, torches and villagers.
 	var na := _night_amount()
