@@ -1,20 +1,9 @@
-# Original game files — never commit (copyright THQ Wireless, 2008)
-original/*
-!original/README.md
-*.jar
-*.class
-extracted/
-original-unzipped/
-rms/
-*.apk
-*.exe
-# Locally extracted original assets (sprites/music/UI) — never commit
-game/assets_local/
-**/assets_local/
-# Godot editor/import cache
+# Junk/temp only — Zisan said upload everything to the PRIVATE repo (29 Dec 2026).
 .godot/
 game/.godot/
-
-# local playtest captures contain original sprites
-screenshot.png
-game/screenshot.png
+__pycache__/
+*.pyc
+*.tmp
+.DS_Store
+# Raw exe is 105MB, over GitHub 100MB/file limit — zip is in build/ instead.
+build/*.exe

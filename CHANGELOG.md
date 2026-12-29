@@ -17,3 +17,24 @@
 - First playable slice: 384x384 scrolling map, villagers with
   select/move orders, resource HUD, basic fog of war, minimap.
   Original assets stay local in gitignored `game/assets_local/`.
+
+## 2026-12-29 — Complete game, all stages in one go (final playtest)
+- All 12 original levels (decoded maps, 4x both dimensions) + 8 new big maps, all unlocked.
+- Faithful core: original tiles/buildings/villagers/task icons above heads, work orders,
+  gather/carry/deposit, needs, animals/hunting meat+bones, enemy waves, fog, minimap.
+- Food: cow/buffalo/goat, byre/herdsman/milk/calves, rice cycle, 4 recipes, free shop/alcohol,
+  tiger pit trap/cage/release.
+- Family: marriage age 14, 2-3 wives, widow remarriage, church/Father, chief lineage,
+  burial, ceremonies, psychology (quarrel/fear/stealing/friendship/jealousy/pride/laziness/
+  parents/revenge/prayer), elders' stories, disco, river bathing.
+- Diseases red/cholera/tree, sanctuary/shaman+assistant, fisherman/fish death,
+  spells fire/crop curse/baby/tree + heal/defence/love/disease, bridge by armoury worker, drum.
+- Kingdom: low-chief zamindaris, several bases, capture, enemy same systems + intelligence
+  (weak base, night raid, crop burn, cattle theft, spells, retreat).
+- New weapons bow/shield/bone knife/sling/torch/bamboo spear, leather/vines, merged training,
+  hut 10, kitchen bigger, nursery weapon, seasons/day-night/torches, 1 min = 1 year.
+- Menus: main/campaign-custom/options/help/about/pause; save/load 6 slots; settings music/sound
+  volume, speed, difficulty, fullscreen, English; original MIDI tracks rendered to wav.
+- Fixes: L3 HP drop, win-advance, unlock all. Desktop .exe final zip in build/ + Drive.
+- Everything uploaded to this PRIVATE repo per Zisan (assets, music, analysis, screenshots,
+  original unzipped minus two Polish txt files). Raw exe excluded: 105MB > GitHub limit, zip kept.

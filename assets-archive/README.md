@@ -1,0 +1,7 @@
+# Binary archive (base64 parts)
+
+GitHub connector push is UTF-8 only, so binary files (sprites, music, screenshots,
+original files, final exe zip) are stored here as base64 parts of zip archives.
+Restore: `cat binary-assets.zip.b64.part* | base64 -d > binary-assets.zip && unzip binary-assets.zip`
+Same for `final-exe-zip.zip.b64.part*` -> PrehistoricTribes-final.zip -> PrehistoricTribes.exe.
+Raw exe (105MB) exceeds GitHub 100MB/file limit; zip (40MB) is archived here and on Drive.
