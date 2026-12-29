@@ -8,3 +8,13 @@ original-unzipped/
 rms/
 *.apk
 *.exe
+# Locally extracted original assets (sprites/music/UI) — never commit
+game/assets_local/
+**/assets_local/
+# Godot editor/import cache
+.godot/
+game/.godot/
+
+# local playtest captures contain original sprites
+screenshot.png
+game/screenshot.png

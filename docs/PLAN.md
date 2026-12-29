@@ -142,3 +142,11 @@ implemented yet.
     plays alone; new sprites shown to him for approval each time;
     stage order approved (stage 1 original game with big map,
     playtest, then new systems).
+
+## Progress — 2026-12-29 build started
+- Stage 0 decode done (analysis/STAGE0.md local).
+- Godot 4.8 desktop project in game/; first slice: 384x384 scrolling
+  map, original terrain/villager sprites (local assets only), select +
+  right-click move, resource HUD, fog, minimap. 1000-villager update
+  tested headless. Windows .exe export needs 1.35 GB export templates
+  (not downloaded yet).

@@ -1,0 +1,24 @@
+; Engine configuration file.
+; Prehistoric Tribes (private fan rewrite for Zisan's personal fun/education).
+; Original assets are NOT in git: put extracted sprites in assets_local/
+; (see README.md). The game runs with placeholder colours if they are absent.
+
+config_version=5
+
+[application]
+
+config/name="Prehistoric Tribes"
+run/main_scene="res://Main.tscn"
+config/features=PackedStringArray("4.3", "GL Compatibility")
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/canvas_textures/default_texture_filter=0
