@@ -72,10 +72,31 @@ const MOOD_BONUS := {
 }
 # Trap craft costs (original rec138 cols 20-22): net/spring/pit.
 const TRAP_COSTS := {"net":[10,0,0],"spring":[10,5,0],"pit":[5,10,0]}
+# Armoury menu gating, original rec143/rec144 (parsed from /a):
+# rec144 offsets [0,3,9,17], rec143 item ids by armoury level:
+# L1 [0,2,6], L2 [0,2,3,4,6,7], L3 [0,2,3,4,5,6,7,8]
+# where 0 club,2 spear,3 stone axe,4 bone mace,5 tomahawk,
+# 6 net trap,7 spring trap,8 pit trap. Stone (1) is never crafted
+# in original (tasks 28-32); PLAN weapons follow same tier idea,
+# labelled invented: simple L1, bow/shield L2, advanced L3.
+const ARMOURY_MENU := {
+	1:["club","spear","net","sling","torch","bamboo spear"],
+	2:["club","spear","stone axe","bone mace","net","spring","sling","torch","bamboo spear","bow","shield","bone knife"],
+	3:["club","spear","stone axe","bone mace","tomahawk","net","spring","pit","sling","torch","bamboo spear","bow","shield","bone knife"],
+}
+# Trap damage PROVEN rec106=[10,20,30] (b.java:1483-1494), single
+# use, own tribe unharmed, animals do not trigger (PLAN tiger pit
+# is the exception). Hold = trap anim frames 22/37/18 at 20/s.
+const TRAP_HOLD := {"net":1.1,"spring":1.85,"pit":0.9}
+const TRAP_DAMAGE := {"net":10.0,"spring":20.0,"pit":30.0}
 # Enemy weapon-stock timing per q (original rec277 axe, rec278
 # bone mace+tomahawk; 255 = effectively never). Tick = rec*1000/(1+3d).
 const REC277 := [255,255,20,255,15,15,10,15,15,15,15,15]
 const REC278 := [255,255,255,255,30,25,25,30,30,30,30,30]
+# Enemy breeding cooldown (b.java e(): stock[18] counter resets at
+# rec[273+difficulty][q]*50 ticks; player 750 ticks). 20 ticks/s.
+const REC273 := [0,40,35,0,30,25,20,25,25,25,25,20]
+const REC274 := [0,15,10,0,18,15,10,18,18,18,20,18]
 # Yearly max-HP change by age band (original rec97) and max-HP cap
 # (rec98): cap 99 to age 49, then falls; age 100 cap 0 = death.
 const AGE_HP_DELTA := [[12,3],[19,2],[29,1],[39,0],[55,-1],[60,-2],
@@ -141,6 +162,7 @@ var animals: Array = []
 var buildings: Array = []
 var stocks: Array = []     # per tribe dict
 var chief_id := [-1,-1,-1]
+var awaiting_chief := false  # original "select a chief"
 var level_idx := 11
 var in_game := false
 var paused := false
@@ -298,16 +320,22 @@ func _ready() -> void:
 			if a.begins_with("--shot-out="): shot2 = a.trim_prefix("--shot-out=")
 		get_viewport().get_texture().get_image().save_png(shot2)
 		get_tree().quit()
-	elif "--screenshot" in args or "--shot-day" in args or "--shot-night" in args or "--shot-village" in args:
+	elif "--screenshot" in args or "--shot-day" in args or "--shot-night" in args or "--shot-village" in args or "--shot-traps" in args:
 		var shot_level := 11
 		for a in args:
 			if a.begins_with("--shot-level="): shot_level = int(a.trim_prefix("--shot-level="))
 		start_level(shot_level)
-		if shot_level==11: _showcase()
+		if "--shot-traps" in args:
+			var c0 := _village_center(0)
+			traps=[{"id":90001,"pos":c0+Vector2(-70,50),"tribe":0,"animal":-1,"kind":"net","spent":false},
+				{"id":90002,"pos":c0+Vector2(0,60),"tribe":0,"animal":-1,"kind":"spring","spent":false},
+				{"id":90003,"pos":c0+Vector2(70,50),"tribe":0,"animal":-1,"kind":"pit","spent":false}]
+			_say("Net / Spring / Pit traps (armoury L1/L2/L3)")
+		elif shot_level==11: _showcase()
 		if "--shot-night" in args:
 			sim_time = 140.0  # deep night in 180s day cycle
 			_refresh_hud()
-		if "--shot-village" in args:
+		if "--shot-village" in args or "--shot-traps" in args:
 			camera.zoom = Vector2(3,3)
 			_clamp_camera()
 		await get_tree().create_timer(2.0).timeout
@@ -583,7 +611,9 @@ func _build_ui() -> void:
 			bb.custom_minimum_size = Vector2(190,52)
 	var bridge_btn := _btn(bv, "Bridge (5 wood, armoury worker)", func(): build_mode = "bridge"; _say("Click water for bridge"))
 	if new_tex.has("bridge"): bridge_btn.icon = new_tex["bridge"]; bridge_btn.expand_icon = true
-	var trap_btn := _btn(bv, "Tiger pit trap (5w 10s, worker places)", func(): build_mode = "trap"; _say("Click jungle path for pit trap"))
+	var net_btn := _btn(bv, "Net trap (10w, armoury L1, worker places)", func(): build_mode = "trap_net"; _say("Click land for net trap"))
+	_btn(bv, "Spring trap (10w 5s, armoury L2, worker places)", func(): build_mode = "trap_spring"; _say("Click land for spring trap"))
+	var trap_btn := _btn(bv, "Pit trap (5w 10s, armoury L3, worker places)", func(): build_mode = "trap_pit"; _say("Click jungle path for pit trap"))
 	if new_tex.has("trap_pit"): trap_btn.icon = new_tex["trap_pit"]; trap_btn.expand_icon = true
 	_btn(bv, "Upgrade selected building", func(): _upgrade_selected())
 	_btn(bv, "Demolish selected building", func(): _demolish_selected())
@@ -779,7 +809,7 @@ func start_level(idx: int) -> void:
 	fields.clear(); graves.clear(); traps.clear(); nodes.clear(); bridges.clear()
 	selected_list.clear(); selected_building = -1; build_mode = ""; spell_mode = ""
 	stocks = [_empty_stock(), _empty_stock(), _empty_stock()]
-	chief_id = [-1,-1,-1]
+	chief_id = [-1,-1,-1]; awaiting_chief=false
 	var lv: Dictionary = LEVELS[idx]
 	if int(lv["q"]) >= 0 and _load_original_level(int(lv["q"])):
 		pass
@@ -1785,11 +1815,26 @@ func _cycle_recipe() -> void:
 	b["recipe"] = (int(b["recipe"])+1)%RECIPES.size()
 	_say("Recipe: " + RECIPES[b["recipe"]])
 
+func _armoury_level(tribe: int) -> int:
+	var lvl := 0
+	for b in buildings:
+		if b["tribe"]==tribe and b["type"]=="armoury" and b["built"] and b["hp"]>0:
+			lvl = maxi(lvl, int(b["level"]))
+	return lvl
+
+func _armoury_menu(level: int) -> Array:
+	return ARMOURY_MENU.get(clampi(level,1,3), [])
+
+func _trap_required_level(kind: String) -> int:
+	return {"net":1,"spring":2,"pit":3}.get(kind,3)
+
 func _cycle_craft() -> void:
 	var b := _selected_building_dict()
 	if b.is_empty() or b["type"]!="armoury":
 		_say("Select an armoury first"); return
-	var keys := WEAPONS.keys()
+	var keys: Array = []
+	for k in _armoury_menu(int(b["level"])):
+		if WEAPONS.has(k): keys.append(k)
 	b["craft"] = keys[(keys.find(b["craft"])+1)%keys.size()]
 	var wd: Dictionary = WEAPONS[b["craft"]]
 	_say("Craft: %s (power %s, cost %dw %ds %db)" % [b["craft"],
@@ -2096,6 +2141,14 @@ func _building_at(world: Vector2) -> int:
 		if r.has_point(world): return i
 	return -1
 
+func _breed_cooldown_seconds(tribe: int) -> float:
+	if tribe==0: return 37.5  # 750 ticks / 20
+	var q: int = int(LEVELS[level_idx].get("q",-1))
+	var table: Array = REC274 if difficulty==1 else REC273
+	var rec: int = int(table[q]) if q>=0 and q<12 else 25
+	if rec<=0: rec = 25  # q0/q3 no enemy breeding in original data
+	return float(rec)*50.0/20.0
+
 func _baby_magic(tribe: int) -> bool:
 	# Baby magic obeys the fundamental breeding rules, same as
 	# natural pairing: tribe cooldown (750 ticks), max 10 pregnant
@@ -2115,7 +2168,7 @@ func _baby_magic(tribe: int) -> bool:
 		var hut := _home_for(v)
 		if hut.is_empty(): continue
 		if _building_occupants(hut, int(v["id"])) > 1: continue
-		breed_cooldown[tribe] = 37.5
+		breed_cooldown[tribe] = _breed_cooldown_seconds(tribe)
 		v["pregnant"] = 0.8
 		if tribe==0: _say("Baby magic: "+v["name"]+" is pregnant")
 		return true
@@ -2201,6 +2254,7 @@ func _process(delta: float) -> void:
 	var dt := delta * game_speed
 	sim_time += dt
 	level_elapsed += dt
+	_trigger_traps()
 	_update_villagers(dt)
 	_update_animals(dt)
 	_update_projectiles(dt)
@@ -2456,7 +2510,7 @@ func _update_villagers(dt: float) -> void:
 			if not hut.is_empty(): hut_inside = _building_occupants(hut,int(v["id"]))
 			if not spouse.is_empty() and spouse["alive"] and spouse["mood"]>=75 \
 					and pairs<10 and hut_inside<=1:
-				breed_cooldown[v["tribe"]] = 37.5
+				breed_cooldown[v["tribe"]] = _breed_cooldown_seconds(v["tribe"])
 				if rng.randf()<0.6:
 					v["pregnant"]=0.8
 		if v["pregnant"]>0:
@@ -2511,6 +2565,8 @@ func _update_villagers(dt: float) -> void:
 	villagers = villagers.filter(func(v): return v["alive"] or v.get("corpse",false))
 
 func _villager_task(v: Dictionary, dt: float) -> void:
+	if sim_time < float(v.get("held_until",0.0)):
+		return  # held by net/pit trap: cannot move or work
 	var task: String = v["task"]
 	if task=="idle":
 		# Zisan 29 Dec: unassigned player villagers stand still until
@@ -2712,9 +2768,10 @@ func _villager_task(v: Dictionary, dt: float) -> void:
 				if v["tribe"]==0: _say("Bridge built")
 		"trap":
 			if v["timer"]>=3.0:
-				traps.append({"id":next_id,"pos":v["target_pos"],"tribe":v["tribe"],"animal":-1}); next_id+=1
+				var tkind: String = str(v.get("trap_kind","pit"))
+				traps.append({"id":next_id,"pos":v["target_pos"],"tribe":v["tribe"],"animal":-1,"kind":tkind,"spent":false}); next_id+=1
 				done=true
-				if v["tribe"]==0: _say("Tiger pit trap set")
+				if v["tribe"]==0: _say(tkind.capitalize()+" trap set")
 		"cook":
 			if v["timer"]>=3.0:
 				v["timer"]=0.0
@@ -2817,6 +2874,8 @@ func _villager_task(v: Dictionary, dt: float) -> void:
 				else:
 					var b := _building_by_id(v["target_id"])
 					var wname: String = b["craft"] if not b.is_empty() else "spear"
+					if not b.is_empty() and wname not in _armoury_menu(int(b["level"])):
+						wname = "club"; b["craft"] = "club"
 					var cost: Array = WEAPONS[wname]["cost"]
 					if _pay(v["tribe"],cost):
 						var s: Dictionary = stocks[v["tribe"]]
@@ -3329,7 +3388,8 @@ func _kill(v: Dictionary, killer: String, killer_id: int = -1) -> void:
 				var k := _villager_by_id(killer_id)
 				if not k.is_empty() and k["alive"]:
 					_set_task(s,"fight",k["pos"],killer_id)  # revenge on killer
-	# Chief succession: chief's child, else player-chosen oldest.
+	# Chief succession: PLAN chief's child first; if none, original
+	# "select a chief" — player clicks an adult (enemy auto-picks).
 	if v["role"]=="chief":
 		for o in villagers:
 			if o["alive"] and o["tribe"]==v["tribe"] and o["age"]>=12:
@@ -3338,13 +3398,16 @@ func _kill(v: Dictionary, killer: String, killer_id: int = -1) -> void:
 		for o in villagers:
 			if o["alive"] and o["tribe"]==v["tribe"] and o["chief_child"] and o["age"]>=12:
 				heir=o; break
-		if heir.is_empty():
+		if heir.is_empty() and v["tribe"]!=0:
 			for o in villagers:
 				if o["alive"] and o["tribe"]==v["tribe"] and o["age"]>=14:
 					heir=o; break
 		if not heir.is_empty():
 			heir["role"]="chief"; chief_id[v["tribe"]]=heir["id"]
 			if v["tribe"]==0: _say(heir["name"]+" is the new chief")
+		elif v["tribe"]==0:
+			chief_id[0]=-1; awaiting_chief=true
+			_say("SELECT A CHIEF: click an adult villager")
 	# Burial: family + idle gather, anyone digs.
 	var digger := {}
 	for o in villagers:
@@ -3499,9 +3562,61 @@ func _resume_role(v: Dictionary) -> void:
 		"scout": _set_task(v,"scout",_village_center(v["tribe"]))
 		"farmer": _set_task(v,"rice",_nearest_field(v))
 
+func _trigger_traps() -> void:
+	# Net holds, spring wounds+knocks back, pit holds (tiger can be
+	# caged per PLAN 32). Enemy villagers and wild animals trigger;
+	# own tribe and own livestock do not. One use, then spent.
+	# Exact original damage is unproven: values labelled invented.
+	for tr in traps:
+		if tr.get("spent",false) or int(tr.get("animal",-1))!=-1: continue
+		if tr.get("revealed",false): continue
+		# Scout reveal (original sight>=6): enemy trap becomes inert.
+		var revealed := false
+		for v in villagers:
+			if v["alive"] and v["tribe"]!=tr["tribe"] and v["role"]=="scout" \
+					and _skill(v,"scout")>=6 and v["pos"].distance_to(tr["pos"])<150:
+				tr["revealed"]=true; revealed=true
+				if v["tribe"]==0: _say("Scout spotted an enemy "+str(tr.get("kind","pit"))+" trap!")
+				break
+		if revealed: continue
+		var kind: String = str(tr.get("kind","pit"))
+		var victim_v := {}
+		for v in villagers:
+			if v["alive"] and v["tribe"]!=tr["tribe"] and v["inside"]==-1 \
+					and sim_time>=float(v.get("held_until",0.0)) \
+					and v["pos"].distance_to(tr["pos"])<18:
+				victim_v=v; break
+		if not victim_v.is_empty():
+			tr["spent"]=true
+			victim_v["hp"] -= TRAP_DAMAGE[kind]
+			if TRAP_HOLD[kind]>0: victim_v["held_until"]=sim_time+TRAP_HOLD[kind]
+			if kind=="spring":
+				victim_v["pos"] += (victim_v["pos"]-tr["pos"]).normalized()*36.0
+			victim_v["mood"]=clampf(victim_v["mood"]-10,0,99)
+			if tr["tribe"]==0: _say(kind.capitalize()+" trap caught "+victim_v["name"]+"!")
+			continue
+		for a in animals:
+			if kind!="pit" or a["kind"] not in ["tiger","saber"]: continue
+			if not a["alive"] or a["caged"] or a["tribe"]==tr["tribe"]: continue
+			if sim_time<float(a.get("held_until",0.0)): continue
+			if a["pos"].distance_to(tr["pos"])>=18: continue
+			tr["spent"]=true
+			a["hp"] -= TRAP_DAMAGE[kind]
+			if kind=="pit" and a["kind"] in ["tiger","saber"]:
+				a["caged"]=true; tr["animal"]=a["id"]; tr["spent"]=false
+				if tr["tribe"]==0: _say("Tiger trapped in the pit! Click trap: kill or cage")
+			else:
+				if TRAP_HOLD[kind]>0: a["held_until"]=sim_time+TRAP_HOLD[kind]
+				if kind=="spring": a["pos"] += (a["pos"]-tr["pos"]).normalized()*36.0
+				if tr["tribe"]==0: _say(kind.capitalize()+" trap caught a "+a["kind"]+"!")
+			break
+	traps = traps.filter(func(tr): return not tr.get("spent",false))
+
 func _update_animals(dt: float) -> void:
 	for a in animals:
 		if not a["alive"]: continue
+		if sim_time < float(a.get("held_until",0.0)):
+			continue  # held by net/pit trap
 		if a["caged"]:
 			# PLAN 32: children watch the caged tiger, mood up.
 			for v in villagers:
@@ -3536,11 +3651,7 @@ func _update_animals(dt: float) -> void:
 					var dd: float = a["pos"].distance_to(o["pos"])
 					if dd>0.1 and dd<26.0:
 						a["pos"] += (a["pos"]-o["pos"]).normalized()*(26.0-dd)*0.5
-		# Attack / flee / trap.
-		for tr in traps:
-			if a["kind"] in ["tiger","saber"] and a["pos"].distance_to(tr["pos"])<18 and tr["animal"]==-1:
-				a["caged"]=true; tr["animal"]=a["id"]
-				if tr["tribe"]==0: _say("Tiger trapped in the pit! Click trap: kill or cage")
+		# Trap trigger handled in _trigger_traps (all kinds).
 		a["bite_cd"] = maxf(0.0, a.get("bite_cd",0.0)-dt)
 		if a["dmg"]>0 and a["bite_cd"]<=0:
 			var prey := _nearest_villager(a["pos"],20)
@@ -4018,7 +4129,7 @@ func save_game(slot: int) -> void:
 		"timers":timers,"enemy_build_idx":enemy_build_idx,"enemy_build_timer":enemy_build_timer,
 		"projectiles":_ser(projectiles),"level_animal":level_animal,
 		"chief_hut_at_start":chief_hut_at_start,"game_over":game_over,
-		"breed_cooldown":breed_cooldown,"enemy_stock_stage":enemy_stock_stage,
+		"breed_cooldown":breed_cooldown,"awaiting_chief":awaiting_chief,"enemy_stock_stage":enemy_stock_stage,
 		"verdict_timer":verdict_timer,"verdict_won":verdict_won,
 		"last_drum_time":last_drum_time,"last_disease_time":last_disease_time,
 		"node_regen_acc":node_regen_acc,"carcass_acc":carcass_acc,
@@ -4056,6 +4167,7 @@ func load_game(slot: int) -> void:
 	wave_active=bool(data.get("wave_active",false))
 	wave_attacker_ids=data.get("wave_attackers",[])
 	fish_dead_until=float(data.get("fish_dead_until",-1.0))
+	awaiting_chief=bool(data.get("awaiting_chief",false))
 	difficulty=int(data.get("difficulty",0)); game_speed=float(data.get("game_speed",1.0))
 	timers=data.get("timers",timers)
 	enemy_build_idx=data.get("enemy_build_idx",[0,0,0])
@@ -4193,11 +4305,16 @@ func _place_build_mode(world: Vector2) -> void:
 			_say("Bridge needs 5 wood"); return
 		_set_task(worker,"bridge",world,-1,"player")
 		build_mode=""; return
-	if build_mode=="trap":
+	if build_mode.begins_with("trap_"):
+		var kind: String = build_mode.substr(5)
 		if _is_water(t.x,t.y) or _building_at(world)>=0:
-			_say("Pit trap needs open land"); return
-		# Pit trap cost 5 wood 10 stone (original trap table);
-		# a worker walks there and places it, not instant/free.
+			_say(kind.capitalize()+" trap needs open land"); return
+		# Original armoury gating rec143/144: net L1, spring L2, pit L3.
+		var req := _trap_required_level(kind)
+		if _armoury_level(0) < req:
+			_say(kind.capitalize()+" trap needs armoury level "+str(req)); return
+		# Original trap costs; a worker walks there and places it
+		# (tasks 33-35 craft -> 53 -> 27 place), not instant/free.
 		var tw := {}
 		for v in _selected_villagers():
 			if v["age"]>=12: tw=v; break
@@ -4205,11 +4322,13 @@ func _place_build_mode(world: Vector2) -> void:
 			for v in villagers:
 				if v["tribe"]==0 and v["role"]=="armourer" and v["age"]>=12: tw=v; break
 		if tw.is_empty():
-			_say("Select a worker to place the pit trap"); return
-		if not _pay(0,TRAP_COSTS["pit"]):
-			_say("Pit trap needs 5 wood 10 stone"); return
+			_say("Select a worker to place the "+kind+" trap"); return
+		if not _pay(0,TRAP_COSTS[kind]):
+			var tc: Array = TRAP_COSTS[kind]
+			_say(kind.capitalize()+" trap needs %dw %ds %db" % [tc[0],tc[1],tc[2]]); return
+		tw["trap_kind"] = kind
 		_set_task(tw,"trap",world,-1,"player")
-		build_mode=""; _say(tw["name"]+" placing pit trap"); return
+		build_mode=""; _say(tw["name"]+" placing "+kind+" trap"); return
 	var d: Dictionary = BUILDINGS[build_mode]
 	var reason := _placement_reason(build_mode, t)
 	if reason != "":
@@ -4228,6 +4347,17 @@ func _place_build_mode(world: Vector2) -> void:
 	_refresh_hud()
 
 func _select_at(world: Vector2) -> void:
+	if awaiting_chief:
+		var cand := {}
+		var bd2 := 24.0
+		for v in villagers:
+			if v["alive"] and v["tribe"]==0 and v["age"]>=12:
+				var dd: float = v["pos"].distance_to(world)
+				if dd<bd2: bd2=dd; cand=v
+		if not cand.is_empty():
+			cand["role"]="chief"; chief_id[0]=cand["id"]; awaiting_chief=false
+			_say(cand["name"]+" is the new chief"); return
+		_say("SELECT A CHIEF: click an adult villager"); return
 	# Trap click: a worker walks there to cage/release the tiger
 	# (not instant). Click trapped tiger = cage, caged = release.
 	for tr in traps:
@@ -4453,8 +4583,11 @@ func _draw() -> void:
 			else: draw_rect(Rect2(g["pos"]-Vector2(5,10),Vector2(10,12)),Color(0.6,0.6,0.6))
 	for tr in traps:
 		if _visible(tr["pos"],origin,vp):
-			if new_tex.has("trap_pit"): draw_texture(new_tex["trap_pit"],tr["pos"]-Vector2(11,8))
-			else: draw_circle(tr["pos"],9,Color(0.25,0.18,0.10))
+			var tkind2: String = str(tr.get("kind","pit"))
+			if tkind2=="pit" and new_tex.has("trap_pit"): draw_texture(new_tex["trap_pit"],tr["pos"]-Vector2(11,8))
+			else:
+				draw_circle(tr["pos"],9,Color(0.25,0.18,0.10) if tkind2=="pit" else Color(0.75,0.70,0.45) if tkind2=="net" else Color(0.55,0.35,0.15))
+				draw_string(ThemeDB.fallback_font,tr["pos"]+Vector2(-4,-10),tkind2.substr(0,1).to_upper(),HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color.WHITE)
 	# Buildings sorted by y.
 	var bs := buildings.duplicate()
 	bs.sort_custom(func(a,b): return a["pos"].y<b["pos"].y)

@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-29 — Remaining items finished (fix-v8)
+- Report: analysis/FIX-V8.md.
+- Net/spring/pit traps all placeable by worker (10w / 10w5s /
+  5w10s), damage proven rec106 = 10/20/30, single-use, own tribe
+  safe, animals do not trigger (PLAN tiger pit excepted), scout
+  reveal, hold for trap animation length.
+- Armoury gating exact rec143/144: L1 club/spear/net, L2 +axe/
+  mace/spring, L3 +tomahawk/pit; stone never crafted; PLAN
+  weapons tiered the same way (labelled invented).
+- Enemy breeding cooldown separate rec273/274 per level/difficulty
+  (player 750 ticks); baby magic obeys it too.
+- Chief succession: chief's child (PLAN), else original
+  "SELECT A CHIEF" player click; saved/loaded.
+- Civil skill growth by doing kept (text-proven, rate invented
+  labelled); L3 inside capacity = L2 (PLAN, labelled).
+
 ## 2026-12-29 — OpenCode/FreeAI verified fixes (fix-v7)
 - Report: analysis/OPENCODE-ANALYSIS-CHECK.md (OpenCode vs FreeAI
   accepted/rejected/uncertain; FreeAI 12 priorities per-item table).

@@ -438,6 +438,49 @@ func _init() -> void:
 		if main.projectiles.is_empty(): break
 	print("throwing dmg hp ",vhp,"->",victim["hp"])
 	assert(vhp-victim["hp"]>=3.0, "throwing skill in projectile damage")
+	# --- fix-v8 checks ---
+	# Armoury gating rec143/144 exact.
+	assert(main._armoury_menu(1).has("net") and not main._armoury_menu(1).has("spring"), "L1 net only")
+	assert(main._armoury_menu(2).has("spring") and not main._armoury_menu(2).has("pit"), "L2 spring, no pit")
+	assert(main._armoury_menu(3).has("pit") and main._armoury_menu(3).has("tomahawk"), "L3 pit+tomahawk")
+	assert(not main._armoury_menu(3).has("stone"), "stone never crafted")
+	# Trap damage rec106 10/20/30, single use, own tribe safe.
+	main.start_level(12)
+	var ev = null
+	for v in main.villagers:
+		if v["tribe"]==1 and v["age"]>=14: ev=v; break
+	ev["inside"]=-1; ev["held_until"]=0.0
+	var ehp: float = ev["hp"]
+	main.traps=[{"id":99991,"pos":ev["pos"],"tribe":0,"animal":-1,"kind":"spring","spent":false}]
+	main._trigger_traps()
+	assert(absf((ehp-ev["hp"])-20.0)<0.01, "spring trap damage 20")
+	assert(main.traps.is_empty(), "trap single use consumed")
+	var pv = null
+	for v in main.villagers:
+		if v["tribe"]==0 and v["age"]>=14: pv=v; break
+	pv["inside"]=-1; var php: float = pv["hp"]
+	main.traps=[{"id":99992,"pos":pv["pos"],"tribe":0,"animal":-1,"kind":"pit","spent":false}]
+	main._trigger_traps()
+	assert(pv["hp"]==php and main.traps.size()==1, "own trap does not harm/consume")
+	# Enemy breeding cooldown rec273/274 separate from player.
+	main.start_level(6)  # q6: easy rec273=20 -> 50s, hard rec274=10 -> 25s
+	main.difficulty=0
+	assert(absf(main._breed_cooldown_seconds(1)-50.0)<0.01, "enemy breed cooldown easy q6")
+	main.difficulty=1
+	assert(absf(main._breed_cooldown_seconds(1)-25.0)<0.01, "enemy breed cooldown hard q6")
+	assert(absf(main._breed_cooldown_seconds(0)-37.5)<0.01, "player breed cooldown 750 ticks")
+	main.difficulty=0
+	# Chief succession: no heir -> select a chief by clicking adult.
+	main.start_level(11)
+	for v in main.villagers: v["chief_child"]=false
+	var old_chief = main._villager_by_id(main.chief_id[0])
+	main._kill(old_chief,"")
+	assert(main.awaiting_chief, "awaiting chief selection")
+	var cand = null
+	for v in main.villagers:
+		if v["alive"] and v["tribe"]==0 and v["age"]>=14: cand=v; break
+	main._select_at(cand["pos"])
+	assert(not main.awaiting_chief and main.chief_id[0]==cand["id"], "player selected chief")
 	# scale test
 	main.start_level(11)
 	for i in 900:
