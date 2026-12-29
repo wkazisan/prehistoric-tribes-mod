@@ -270,7 +270,9 @@ const BUILDING_DESC := {
 var story_pages: Array = []
 var story_page := 0
 var carryover_applied := false  # campaign carryover: keep roles/marriages
-var villager_cycle := -1        # Villagers/Info command cursor
+var villager_cycle := -1
+var enemies_at_start := false
+var wave_start_time := -1.0        # Villagers/Info command cursor
 
 func _ready() -> void:
 	rng.seed = 2008
@@ -791,6 +793,7 @@ func start_level(idx: int) -> void:
 	_refresh_minimap()
 	_refresh_hud()
 	chief_hut_at_start = _find_building(0,"chief_hut") >= 0
+	enemies_at_start = _count_tribe(1)>0 or _count_tribe(2)>0
 	objective_text = _objective_for(idx)
 	_say("%s — %s. %s" % [lv["name"], lv["kind"], objective_text])
 	queue_redraw()
@@ -1519,14 +1522,20 @@ func _set_task(v: Dictionary, task: String, pos: Vector2, target_id: int = -1, s
 	v["player_order"] = source == "player"
 
 func _call_to_arms() -> void:
-	# Original call to arms/form up: breaks mood refusal.
+	# Original call to arms: breaks mood refusal, unarmed adults
+	# equip from store stock, everyone gathers at the chief's hut.
 	var c := _village_center(0)
 	var n := 0
 	for v in villagers:
-		if v["alive"] and v["tribe"]==0 and v["age"]>=14 and v["weapon"]!="":
+		if not v["alive"] or v["tribe"]!=0 or v["age"]<14: continue
+		if v["weapon"]=="":
+			for wname in ["tomahawk","bow","spear","bone mace","stone axe","bamboo spear","club","sling","stone","bone knife","torch"]:
+				if int(stocks[0]["weapons"].get(wname,0))>0:
+					stocks[0]["weapons"][wname]-=1; v["weapon"]=wname; break
+		if v["weapon"]!="":
 			_set_task(v,"move",c+Vector2((n%6-2.5)*22,(n/6)*18),-1,"arms")
 			n += 1
-	_say("Call to arms! %d armed villagers gather." % n)
+	_say("Call to arms! %d armed villagers gather at the chief's hut." % n)
 
 func _form_up() -> void:
 	# Original command: form up! Selected villagers (or all armed
@@ -1627,6 +1636,20 @@ func _nearest_building(tribe: int, bname: String, pos: Vector2) -> Dictionary:
 			if d<bd: bd=d; best=b
 	return best
 
+func _ensure_spear(v: Dictionary) -> bool:
+	# Fishing needs a spear (tutorial text): equip from store stock
+	# if available, else the original thought and no order.
+	if v["weapon"] in ["spear","bamboo spear"]: return true
+	for wname in ["spear","bamboo spear"]:
+		if int(stocks[v["tribe"]]["weapons"].get(wname,0))>0:
+			if v["weapon"]!="":
+				stocks[v["tribe"]]["weapons"][v["weapon"]]=int(stocks[v["tribe"]]["weapons"].get(v["weapon"],0))+1
+			stocks[v["tribe"]]["weapons"][wname]-=1
+			v["weapon"]=wname
+			return true
+	if v["tribe"]==0: _say(v["name"]+": how am I supposed to fish without a spear, genius?")
+	return false
+
 func _action_order(action: String) -> void:
 	var sel := _selected_villagers()
 	if sel.is_empty():
@@ -1637,6 +1660,7 @@ func _action_order(action: String) -> void:
 			_say(v["name"]+": don't you know child labour is immoral?"); continue
 		match action:
 			"food","wood","stone","fish","meat","bones":
+				if action=="fish" and not _ensure_spear(v): continue
 				var p := _find_resource(v["pos"], action)
 				if not p.is_finite():
 					_say("No "+action+" found nearby"); continue
@@ -1972,9 +1996,11 @@ func _order_at(world: Vector2) -> void:
 		elif id>=175 and id<=179:
 			# Per node: 175/176 food, 177 fish, 178 meat, 179 bones.
 			var kind: String = ["food","food","fish","meat","bones"][id-175]
+			if kind=="fish" and not _ensure_spear(v): continue
 			_set_task(v,kind,world,-1,"player"); v["repeat"]=kind
 			v["gather_pos"]=world; v["gather_tile"]=[t.x,t.y]
 		elif _is_water(t.x,t.y):
+			if not _ensure_spear(v): continue
 			_set_task(v,"fish",world,-1,"player"); v["repeat"]="fish"
 			v["gather_pos"]=world; v["gather_tile"]=[t.x,t.y]
 		else:
@@ -2180,6 +2206,7 @@ func _process(delta: float) -> void:
 	_update_projectiles(dt)
 	_update_world(dt)
 	for k in timers.keys():
+		if k=="wave": continue  # wave timer ticks in _update_world only
 		timers[k] -= dt
 	if timers["ai"]<=0: timers["ai"]=2.0; _enemy_ai()
 	if timers["event"]<=0: timers["event"]=6.0; _random_event()
@@ -2444,6 +2471,8 @@ func _update_villagers(dt: float) -> void:
 			var need_at := 50.0 if v["mood"]<=5 else 20.0
 			if v["tired"]<=need_at and v["task"]!="sleep":
 				var hut := _home_for(v)
+				if not hut.is_empty() and _building_occupants(hut,int(v["id"]))>=10:
+					hut = {}  # hut full (PLAN 10): sleep outside, retry later
 				if v["task"]!="idle":
 					v["prev_task"]=v["task"]; v["prev_pos"]=v["target_pos"]
 					v["prev_target"]=v["target_id"]; v["prev_repeat"]=v["repeat"]
@@ -2771,7 +2800,10 @@ func _villager_task(v: Dictionary, dt: float) -> void:
 					var sname := "scout" if v["role"]=="scout" else \
 						"throwing" if v["weapon"] in THROWING else "melee"
 					var scap := 10 if sname=="scout" else cap
-					if _skill(v,sname)<scap and rng.randf()<0.2:
+					if _skill(v,sname)>=scap:
+						done=true
+						if v["tribe"]==0: _say(v["name"]+" finished training ("+sname+" "+str(scap)+")")
+					elif rng.randf()<0.2:
 						_set_skill(v,sname,_skill(v,sname)+1)
 		"craft":
 			if v["timer"]>=5.0:
@@ -3334,8 +3366,22 @@ func _kill_animal(a: Dictionary, hunter: Dictionary) -> void:
 	# node type 7 amount 15; leather is carried to the store.
 	var t := _world_to_tile(a["pos"])
 	var amt := 25 if a["kind"] in ["deer","cow","buffalo"] else 15
-	tile_id[t.y*map_w+t.x]=178
-	nodes["%d,%d"%[t.x,t.y]]={"type":6,"amount":amt,"x":t.x,"y":t.y}
+	# Do not overwrite an existing node/water/building tile.
+	var placed := false
+	for r in range(0,7):
+		if placed: break
+		for dy in range(-r,r+1):
+			if placed: break
+			for dx in range(-r,r+1):
+				var gx := t.x+dx; var gy := t.y+dy
+				if gx<1 or gy<1 or gx>=map_w-1 or gy>=map_h-1: continue
+				if _is_water(gx,gy) or nodes.has("%d,%d"%[gx,gy]): continue
+				if _building_at(_tile_center(gx,gy))>=0: continue
+				var cur: int = tile_id[gy*map_w+gx]
+				if cur>5 and not (cur>=76 and cur<=114): continue
+				tile_id[gy*map_w+gx]=178
+				nodes["%d,%d"%[gx,gy]]={"type":6,"amount":amt,"x":gx,"y":gy}
+				placed=true; break
 	if hunter.has("cargo") and str(hunter.get("cargo",""))=="":
 		hunter["cargo"]="leather"
 		hunter["cargo_n"]=2 if a["kind"] in ["cow","buffalo","goat"] else 1
@@ -3618,6 +3664,9 @@ func _update_world(dt: float) -> void:
 				stocks[tribe]["weapons"]["tomahawk"]=5000
 	# Wave survival: all attackers dead or retreated (not a timer).
 	if wave_active:
+		if wave_start_time>=0.0 and sim_time-wave_start_time>300.0:
+			wave_active=false; wave_attacker_ids.clear(); wave_start_time=-1.0
+			_say("Enemy wave retreated")
 		var remaining := 0
 		for aid in wave_attacker_ids:
 			var av := _villager_by_id(int(aid))
@@ -3674,7 +3723,8 @@ func _enemy_build_action(tribe: int) -> void:
 					worker=v; break
 			if not worker.is_empty():
 				_start_upgrade(b,[worker])
-			return
+				return
+			break  # no worker: do not block the build order forever
 	# Next building in order that tribe does not yet have enough of.
 	for step in ENEMY_BUILD_ORDER.size():
 		var idx: int = (int(enemy_build_idx[tribe])+step) % ENEMY_BUILD_ORDER.size()
@@ -3744,6 +3794,7 @@ func _send_wave(tribe: int, x: int) -> void:
 		wave_attacker_ids.append(nv["id"])
 		sent+=1
 	wave_active = sent>0
+	if wave_active: wave_start_time = sim_time
 	if tribe==1 and wave_active: _say("We're under attack!")
 
 func _weakest_base(tribe: int) -> Vector2:
@@ -3906,7 +3957,7 @@ func _check_win_lose() -> void:
 		var enemy_b := 0
 		for b in buildings:
 			if b["tribe"]>0 and b["hp"]>0: enemy_b+=1
-		won = enemy_b==0 and (_count_tribe(1)>0 or _count_tribe(2)>0 or level_idx>=12)
+		won = enemy_b==0 and (enemies_at_start or level_idx>=12)
 	if won:
 		verdict_timer=2.0; verdict_won=true
 
@@ -3971,7 +4022,7 @@ func save_game(slot: int) -> void:
 		"verdict_timer":verdict_timer,"verdict_won":verdict_won,
 		"last_drum_time":last_drum_time,"last_disease_time":last_disease_time,
 		"node_regen_acc":node_regen_acc,"carcass_acc":carcass_acc,
-		"carryover_applied":carryover_applied}
+		"carryover_applied":carryover_applied,"enemies_at_start":enemies_at_start}
 	var f := FileAccess.open("user://save%d.json"%slot,FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(data))
@@ -4025,6 +4076,7 @@ func load_game(slot: int) -> void:
 	node_regen_acc=float(data.get("node_regen_acc",0.0))
 	carcass_acc=float(data.get("carcass_acc",0.0))
 	carryover_applied=bool(data.get("carryover_applied",false))
+	enemies_at_start=bool(data.get("enemies_at_start", _count_tribe(1)>0 or _count_tribe(2)>0))
 	projectiles=data.get("projectiles",[])
 	for pr in projectiles:
 		pr["pos"]=_deser_pos(pr["pos"]); pr["from"]=_deser_pos(pr["from"]); pr["to"]=_deser_pos(pr["to"])

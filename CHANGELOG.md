@@ -22,6 +22,10 @@
   pages q0-q7 (Next/Skip, custom maps unblocked), help screen with
   original building descriptions, thought messages, civil skill
   growth by performing tasks, save slot 1 campaign / 2 custom.
+- External audit fixes: win when enemy wiped (enemies_at_start),
+  wave timer single decrement, enemy upgrade no longer stuck,
+  fishing needs spear, max-skill trainees leave, carcass node
+  no overwrite, hut sleep cap, wave timeout, call-to-arms equip.
 - Menu art: original title/background in main menu and story,
   icon + Gear Games/THQ logos in About. No carrier ad.
 

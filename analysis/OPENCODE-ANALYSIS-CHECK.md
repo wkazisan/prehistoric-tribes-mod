@@ -158,3 +158,37 @@ Bundle: `research-bundle/` — RECONCILED (582 line), DEEP_ANALYSIS (400), SAVE_
 - **pi0/pi9 যাচাই:** current asset-এ icon আলাদা করে extract করা (72 PNG: task bubble/cat, HUD, weapon, mood, rank) আর tiles_exact 243 tile — sheet (pi0 128×136, pi9 76×111) reference মাত্র, missing tile নেই; নতুন task (upgrade/cage/release/graduate) glyph icon ব্যবহার করে।
 - **javap যাচাই:** b/f javap (মোট ~90k line) class ভাগ ও save path-এর সঙ্গে মেলে; Polish txt/class-bin-এর বিষয়বস্তু ব্যবহার করা হয়নি।
 - Screenshot proof: `repo/screenshots/fix-v7-menu.png`, `fix-v7-story.png`, `fix-v7-help.png`।
+
+---
+
+## অংশ ৪ — OpenCode2 (opencode1-এর supersede, final section যাচাই)
+
+নতুন/সংশোধিত দাবি:
+- ✅ **No standalone farming** — এবার ঠিক বলেছে; rice আমাদের PLAN mod-ই থাকে।
+- ⚠️ **Damage formula section:** skill/3 + bonus, distance divisor, building half, inside half — আকার ঠিক, কিন্তু "behavior bonus/flags&7 attack period/strength from spawn flags" এখনো ভুল label (আসল rec124 + rec102, field1616 throwing)। আমাদের code আগের verified formula-তেই আছে।
+- ✅ **No numbered wave list** — ঠিক; wave budget rec206/208/210/212 formula-ই আছে, numbered schedule নেই।
+- ✅ **Save format spec** — bundle SAVE_FORMAT_SPEC-এর সঙ্গে মেলে (t0 10 byte, t1/t2 12,463 + sparse overlay); slot role-এ t1 campaign/t2 custom আমাদের verified মান।
+- ✅ **Upgrade proof** — builder লাগে, progressive; আমাদের fix-v7 progressive upgrade-এর সঙ্গে মেলে।
+- ❌ এখনো ভুল: flag meaning বানানো, gather job 52/53 (আসল 10–16), difficulty 0–2 (আসল easy/hard), attack period/strength flag।
+
+## অংশ ৫ — External audit (8 bug) per-bug রায়
+
+Audit আমাদের code-এর 4010-line অবস্থা (fix-v6) মেপে করেছে; branch `master` দাবি ভুল — আমাদের push `main`-এ যায়। Godot 4.3 project, আমরা 4.8 দিয়ে build করি। Patch file দেওয়া হয়নি, নিজে implement করা হয়েছে।
+
+| # | Bug | রায় |
+|---|---|---|
+| 1 | শত্রু পুরো শেষ করলে জয় আসে না | ✅ Accepted, fix: `enemies_at_start` |
+| 2 | Wave timer double decrement | ✅ Accepted, fix: generic loop-এ wave বাদ |
+| 3 | পানি/overlap-এ building | ✅ আগেই fix-v7-এ (`_placement_reason`, pay last); audit-র clear-footprint-এর বদলে reject রাখা — গাছ/নোডের ওপর বসানো যায় না |
+| 4 | Eat loop mood+5 | ✅ আগেই fix-v7-এ (mood −5 + loop guard + seat cap) |
+| 5 | Enemy upgrade stuck return | ✅ Accepted, fix: worker না থাকলে build order-এ এগোয় |
+| 6 | Save-এ breed/enemy_stock/enemies_at_start নেই | ✅ breed/enemy_stock fix-v7-এ, enemies_at_start এখন যোগ |
+| 7 | Fishing-এ spear লাগে না | ✅ Accepted, fix: spear equip/stock না থাকলে original thought |
+| 8 | Max skill-এও training-এ আটকে | ✅ Accepted, fix: cap-এ leave |
+| ছোট | Carcass node overwrite | ✅ fix: পাশের free tile খোঁজে |
+| ছোট | Hut sleep cap | ✅ fix: occupant ≥10 হলে বাইরে ঘুম |
+| ছোট | Kitchen seat | ✅ fix-v7-এ আগেই |
+| ছোট | Minimap refresh 0.7s | ⚠️ রাখা হয়েছে (fog-এর সঙ্গে sync; বড় map-এ ঝাঁকুনি playtest-এ দেখতে হবে) |
+| ছোট | wave_active timeout | ✅ fix: 300s পর retreat |
+| ছোট | Call to arms equip+point | ✅ fix: stock থেকে equip + chief hut point |
+| নোট | Hut 4×2 (PLAN long hut) vs original 2×2 | PLAN রাখা হয়েছে |
