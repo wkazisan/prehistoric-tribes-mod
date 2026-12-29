@@ -116,3 +116,11 @@ implemented yet.
     and design — but not yet; only if needed.
 30. **Shaman spells chosen:** fire, crop curse, baby magic, tree
     disease (plus existing healing/defence/love potion/disease).
+31. **Livestock keeping** (approved): byre with a herdsman; grazes the
+    herd by day, brings it in at evening; cows give milk to the
+    kitchen; calves grow the herd; slaughter on player's order;
+    herdsman beats the drum if a tiger comes.
+32. **Tiger trapping** (approved): big pit trap on a jungle path baited
+    with goat meat; trapped tiger killed for food and leather, or
+    kept alive in a cage in the village (children watch, mood up) and
+    released at the enemy.
