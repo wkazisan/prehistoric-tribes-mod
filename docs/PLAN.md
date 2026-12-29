@@ -154,3 +154,7 @@ implemented yet.
     beyond what Zisan asked. Everything else stays exactly as the
     original game — including the floating task icon above a
     villager's head showing what they are doing, HUD icons, menus.
+39. **Upload everything to the private repo** (29 Dec 2026): Zisan
+    reversed the assets exclusion — private repo, no problem. Game
+    code, assets, docs and builds all go to
+    wkazisan/prehistoric-tribes-mod (still private, personal only).

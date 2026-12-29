@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://72irj28rmewt"
+
+[deps]
+
+files=["res://assets_local/sprites/pi8/index.offset.translation", "res://assets_local/sprites/pi8/index.length.translation", "res://assets_local/sprites/pi8/index.width.translation", "res://assets_local/sprites/pi8/index.height.translation", "res://assets_local/sprites/pi8/index.mode.translation", "res://assets_local/sprites/pi8/index.transparent.translation", "res://assets_local/sprites/pi8/index.top.translation"]
+
+source_file="res://assets_local/sprites/pi8/index.csv"
+dest_files=["res://assets_local/sprites/pi8/index.offset.translation", "res://assets_local/sprites/pi8/index.length.translation", "res://assets_local/sprites/pi8/index.width.translation", "res://assets_local/sprites/pi8/index.height.translation", "res://assets_local/sprites/pi8/index.mode.translation", "res://assets_local/sprites/pi8/index.transparent.translation", "res://assets_local/sprites/pi8/index.top.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

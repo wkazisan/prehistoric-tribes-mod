@@ -1,0 +1,412 @@
+{
+ "confidence": "PROVEN species->sheet/av via rec184 + prim image ids; idle_a/idle_b = rec184 row0/row1 random pick (b.java ai()); small-animal direction blocks INFERRED from segment size; shadow part included as in game",
+ "animals": {
+  "boar": {
+   "species": 0,
+   "anims": {
+    "idle_a": {
+     "av": 48,
+     "dir_blocks": 2,
+     "frames_per_dir": 5,
+     "files": [
+      "boar_idle_a_d0_f0.png",
+      "boar_idle_a_d0_f1.png",
+      "boar_idle_a_d0_f2.png",
+      "boar_idle_a_d0_f3.png",
+      "boar_idle_a_d0_f4.png",
+      "boar_idle_a_d1_f0.png",
+      "boar_idle_a_d1_f1.png",
+      "boar_idle_a_d1_f2.png",
+      "boar_idle_a_d1_f3.png",
+      "boar_idle_a_d1_f4.png"
+     ],
+     "size": [
+      44,
+      18
+     ],
+     "origin_px": [
+      11,
+      7
+     ]
+    },
+    "idle_b": {
+     "av": 47,
+     "dir_blocks": 2,
+     "frames_per_dir": 6,
+     "files": [
+      "boar_idle_b_d0_f0.png",
+      "boar_idle_b_d0_f1.png",
+      "boar_idle_b_d0_f2.png",
+      "boar_idle_b_d0_f3.png",
+      "boar_idle_b_d0_f4.png",
+      "boar_idle_b_d0_f5.png",
+      "boar_idle_b_d1_f0.png",
+      "boar_idle_b_d1_f1.png",
+      "boar_idle_b_d1_f2.png",
+      "boar_idle_b_d1_f3.png",
+      "boar_idle_b_d1_f4.png",
+      "boar_idle_b_d1_f5.png"
+     ],
+     "size": [
+      37,
+      16
+     ],
+     "origin_px": [
+      6,
+      6
+     ]
+    },
+    "attack": {
+     "av": 37,
+     "dir_blocks": 8,
+     "frames_per_dir": 5,
+     "files": [
+      "boar_attack_d0_f0.png",
+      "boar_attack_d0_f1.png",
+      "boar_attack_d0_f2.png",
+      "boar_attack_d0_f3.png",
+      "boar_attack_d0_f4.png",
+      "boar_attack_d1_f0.png",
+      "boar_attack_d1_f1.png",
+      "boar_attack_d1_f2.png",
+      "boar_attack_d1_f3.png",
+      "boar_attack_d1_f4.png",
+      "boar_attack_d2_f0.png",
+      "boar_attack_d2_f1.png",
+      "boar_attack_d2_f2.png",
+      "boar_attack_d2_f3.png",
+      "boar_attack_d2_f4.png",
+      "boar_attack_d3_f0.png",
+      "boar_attack_d3_f1.png",
+      "boar_attack_d3_f2.png",
+      "boar_attack_d3_f3.png",
+      "boar_attack_d3_f4.png",
+      "boar_attack_d4_f0.png",
+      "boar_attack_d4_f1.png",
+      "boar_attack_d4_f2.png",
+      "boar_attack_d4_f3.png",
+      "boar_attack_d4_f4.png",
+      "boar_attack_d5_f0.png",
+      "boar_attack_d5_f1.png",
+      "boar_attack_d5_f2.png",
+      "boar_attack_d5_f3.png",
+      "boar_attack_d5_f4.png",
+      "boar_attack_d6_f0.png",
+      "boar_attack_d6_f1.png",
+      "boar_attack_d6_f2.png",
+      "boar_attack_d6_f3.png",
+      "boar_attack_d6_f4.png",
+      "boar_attack_d7_f0.png",
+      "boar_attack_d7_f1.png",
+      "boar_attack_d7_f2.png",
+      "boar_attack_d7_f3.png",
+      "boar_attack_d7_f4.png"
+     ],
+     "size": [
+      30,
+      18
+     ],
+     "origin_px": [
+      4,
+      7
+     ]
+    }
+   }
+  },
+  "saber": {
+   "species": 1,
+   "anims": {
+    "idle_a": {
+     "av": 50,
+     "dir_blocks": 2,
+     "frames_per_dir": 8,
+     "files": [
+      "saber_idle_a_d0_f0.png",
+      "saber_idle_a_d0_f1.png",
+      "saber_idle_a_d0_f2.png",
+      "saber_idle_a_d0_f3.png",
+      "saber_idle_a_d0_f4.png",
+      "saber_idle_a_d0_f5.png",
+      "saber_idle_a_d0_f6.png",
+      "saber_idle_a_d0_f7.png",
+      "saber_idle_a_d1_f0.png",
+      "saber_idle_a_d1_f1.png",
+      "saber_idle_a_d1_f2.png",
+      "saber_idle_a_d1_f3.png",
+      "saber_idle_a_d1_f4.png",
+      "saber_idle_a_d1_f5.png",
+      "saber_idle_a_d1_f6.png",
+      "saber_idle_a_d1_f7.png"
+     ],
+     "size": [
+      50,
+      22
+     ],
+     "origin_px": [
+      13,
+      10
+     ]
+    },
+    "idle_b": {
+     "av": 49,
+     "dir_blocks": 2,
+     "frames_per_dir": 9,
+     "files": [
+      "saber_idle_b_d0_f0.png",
+      "saber_idle_b_d0_f1.png",
+      "saber_idle_b_d0_f2.png",
+      "saber_idle_b_d0_f3.png",
+      "saber_idle_b_d0_f4.png",
+      "saber_idle_b_d0_f5.png",
+      "saber_idle_b_d0_f6.png",
+      "saber_idle_b_d0_f7.png",
+      "saber_idle_b_d0_f8.png",
+      "saber_idle_b_d1_f0.png",
+      "saber_idle_b_d1_f1.png",
+      "saber_idle_b_d1_f2.png",
+      "saber_idle_b_d1_f3.png",
+      "saber_idle_b_d1_f4.png",
+      "saber_idle_b_d1_f5.png",
+      "saber_idle_b_d1_f6.png",
+      "saber_idle_b_d1_f7.png",
+      "saber_idle_b_d1_f8.png"
+     ],
+     "size": [
+      38,
+      16
+     ],
+     "origin_px": [
+      8,
+      6
+     ]
+    },
+    "attack": {
+     "av": 38,
+     "dir_blocks": 8,
+     "frames_per_dir": 4,
+     "files": [
+      "saber_attack_d0_f0.png",
+      "saber_attack_d0_f1.png",
+      "saber_attack_d0_f2.png",
+      "saber_attack_d0_f3.png",
+      "saber_attack_d1_f0.png",
+      "saber_attack_d1_f1.png",
+      "saber_attack_d1_f2.png",
+      "saber_attack_d1_f3.png",
+      "saber_attack_d2_f0.png",
+      "saber_attack_d2_f1.png",
+      "saber_attack_d2_f2.png",
+      "saber_attack_d2_f3.png",
+      "saber_attack_d3_f0.png",
+      "saber_attack_d3_f1.png",
+      "saber_attack_d3_f2.png",
+      "saber_attack_d3_f3.png",
+      "saber_attack_d4_f0.png",
+      "saber_attack_d4_f1.png",
+      "saber_attack_d4_f2.png",
+      "saber_attack_d4_f3.png",
+      "saber_attack_d5_f0.png",
+      "saber_attack_d5_f1.png",
+      "saber_attack_d5_f2.png",
+      "saber_attack_d5_f3.png",
+      "saber_attack_d6_f0.png",
+      "saber_attack_d6_f1.png",
+      "saber_attack_d6_f2.png",
+      "saber_attack_d6_f3.png",
+      "saber_attack_d7_f0.png",
+      "saber_attack_d7_f1.png",
+      "saber_attack_d7_f2.png",
+      "saber_attack_d7_f3.png"
+     ],
+     "size": [
+      40,
+      24
+     ],
+     "origin_px": [
+      6,
+      12
+     ]
+    }
+   }
+  },
+  "deer": {
+   "species": 2,
+   "anims": {
+    "idle_a": {
+     "av": 52,
+     "dir_blocks": 2,
+     "frames_per_dir": 5,
+     "files": [
+      "deer_idle_a_d0_f0.png",
+      "deer_idle_a_d0_f1.png",
+      "deer_idle_a_d0_f2.png",
+      "deer_idle_a_d0_f3.png",
+      "deer_idle_a_d0_f4.png",
+      "deer_idle_a_d1_f0.png",
+      "deer_idle_a_d1_f1.png",
+      "deer_idle_a_d1_f2.png",
+      "deer_idle_a_d1_f3.png",
+      "deer_idle_a_d1_f4.png"
+     ],
+     "size": [
+      39,
+      19
+     ],
+     "origin_px": [
+      9,
+      5
+     ]
+    },
+    "idle_b": {
+     "av": 51,
+     "dir_blocks": 2,
+     "frames_per_dir": 9,
+     "files": [
+      "deer_idle_b_d0_f0.png",
+      "deer_idle_b_d0_f1.png",
+      "deer_idle_b_d0_f2.png",
+      "deer_idle_b_d0_f3.png",
+      "deer_idle_b_d0_f4.png",
+      "deer_idle_b_d0_f5.png",
+      "deer_idle_b_d0_f6.png",
+      "deer_idle_b_d0_f7.png",
+      "deer_idle_b_d0_f8.png",
+      "deer_idle_b_d1_f0.png",
+      "deer_idle_b_d1_f1.png",
+      "deer_idle_b_d1_f2.png",
+      "deer_idle_b_d1_f3.png",
+      "deer_idle_b_d1_f4.png",
+      "deer_idle_b_d1_f5.png",
+      "deer_idle_b_d1_f6.png",
+      "deer_idle_b_d1_f7.png",
+      "deer_idle_b_d1_f8.png"
+     ],
+     "size": [
+      29,
+      20
+     ],
+     "origin_px": [
+      3,
+      8
+     ]
+    }
+   }
+  },
+  "small": {
+   "species": null,
+   "anims": {
+    "av44": {
+     "av": 44,
+     "dir_blocks": 1,
+     "frames_per_dir": 10,
+     "files": [
+      "small_av44_d0_f0.png",
+      "small_av44_d0_f1.png",
+      "small_av44_d0_f2.png",
+      "small_av44_d0_f3.png",
+      "small_av44_d0_f4.png",
+      "small_av44_d0_f5.png",
+      "small_av44_d0_f6.png",
+      "small_av44_d0_f7.png",
+      "small_av44_d0_f8.png",
+      "small_av44_d0_f9.png"
+     ],
+     "size": [
+      38,
+      25
+     ],
+     "origin_px": [
+      0,
+      3
+     ]
+    },
+    "av45": {
+     "av": 45,
+     "dir_blocks": 4,
+     "frames_per_dir": 5,
+     "files": [
+      "small_av45_d0_f0.png",
+      "small_av45_d0_f1.png",
+      "small_av45_d0_f2.png",
+      "small_av45_d0_f3.png",
+      "small_av45_d0_f4.png",
+      "small_av45_d1_f0.png",
+      "small_av45_d1_f1.png",
+      "small_av45_d1_f2.png",
+      "small_av45_d1_f3.png",
+      "small_av45_d1_f4.png",
+      "small_av45_d2_f0.png",
+      "small_av45_d2_f1.png",
+      "small_av45_d2_f2.png",
+      "small_av45_d2_f3.png",
+      "small_av45_d2_f4.png",
+      "small_av45_d3_f0.png",
+      "small_av45_d3_f1.png",
+      "small_av45_d3_f2.png",
+      "small_av45_d3_f3.png",
+      "small_av45_d3_f4.png"
+     ],
+     "size": [
+      16,
+      16
+     ],
+     "origin_px": [
+      -4,
+      3
+     ]
+    },
+    "av46": {
+     "av": 46,
+     "dir_blocks": 4,
+     "frames_per_dir": 9,
+     "files": [
+      "small_av46_d0_f0.png",
+      "small_av46_d0_f1.png",
+      "small_av46_d0_f2.png",
+      "small_av46_d0_f3.png",
+      "small_av46_d0_f4.png",
+      "small_av46_d0_f5.png",
+      "small_av46_d0_f6.png",
+      "small_av46_d0_f7.png",
+      "small_av46_d0_f8.png",
+      "small_av46_d1_f0.png",
+      "small_av46_d1_f1.png",
+      "small_av46_d1_f2.png",
+      "small_av46_d1_f3.png",
+      "small_av46_d1_f4.png",
+      "small_av46_d1_f5.png",
+      "small_av46_d1_f6.png",
+      "small_av46_d1_f7.png",
+      "small_av46_d1_f8.png",
+      "small_av46_d2_f0.png",
+      "small_av46_d2_f1.png",
+      "small_av46_d2_f2.png",
+      "small_av46_d2_f3.png",
+      "small_av46_d2_f4.png",
+      "small_av46_d2_f5.png",
+      "small_av46_d2_f6.png",
+      "small_av46_d2_f7.png",
+      "small_av46_d2_f8.png",
+      "small_av46_d3_f0.png",
+      "small_av46_d3_f1.png",
+      "small_av46_d3_f2.png",
+      "small_av46_d3_f3.png",
+      "small_av46_d3_f4.png",
+      "small_av46_d3_f5.png",
+      "small_av46_d3_f6.png",
+      "small_av46_d3_f7.png",
+      "small_av46_d3_f8.png"
+     ],
+     "size": [
+      22,
+      17
+     ],
+     "origin_px": [
+      -1,
+      3
+     ]
+    }
+   }
+  }
+ }
+}

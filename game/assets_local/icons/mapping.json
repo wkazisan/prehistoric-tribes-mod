@@ -1,0 +1,868 @@
+{
+ "confidence": "PROVEN sprite/anim ids from f.java; English names INFERRED from art",
+ "icons": {
+  "task_cat00_fish_blue.png": {
+   "size": [
+    11,
+    11
+   ],
+   "origin_px": [
+    1,
+    17
+   ],
+   "sprite": 579,
+   "use": "above-head task-category icon, 579+rec41[task] (f.java q()); name INFERRED"
+  },
+  "task_cat01_pot.png": {
+   "size": [
+    9,
+    10
+   ],
+   "origin_px": [
+    0,
+    16
+   ],
+   "sprite": 580,
+   "use": "above-head task-category icon, 579+rec41[task] (f.java q()); name INFERRED"
+  },
+  "task_cat02_basket_hut.png": {
+   "size": [
+    11,
+    11
+   ],
+   "origin_px": [
+    1,
+    17
+   ],
+   "sprite": 581,
+   "use": "above-head task-category icon, 579+rec41[task] (f.java q()); name INFERRED"
+  },
+  "task_cat03_meat.png": {
+   "size": [
+    9,
+    10
+   ],
+   "origin_px": [
+    0,
+    16
+   ],
+   "sprite": 582,
+   "use": "above-head task-category icon, 579+rec41[task] (f.java q()); name INFERRED"
+  },
+  "task_cat04_fish_water.png": {
+   "size": [
+    9,
+    11
+   ],
+   "origin_px": [
+    0,
+    17
+   ],
+   "sprite": 583,
+   "use": "above-head task-category icon, 579+rec41[task] (f.java q()); name INFERRED"
+  },
+  "task_cat05_stone_pot.png": {
+   "size": [
+    11,
+    10
+   ],
+   "origin_px": [
+    1,
+    16
+   ],
+   "sprite": 584,
+   "use": "above-head task-category icon, 579+rec41[task] (f.java q()); name INFERRED"
+  },
+  "task_cat06_mushroom.png": {
+   "size": [
+    10,
+    10
+   ],
+   "origin_px": [
+    0,
+    16
+   ],
+   "sprite": 585,
+   "use": "above-head task-category icon, 579+rec41[task] (f.java q()); name INFERRED"
+  },
+  "task_cat07_basket.png": {
+   "size": [
+    12,
+    11
+   ],
+   "origin_px": [
+    2,
+    17
+   ],
+   "sprite": 586,
+   "use": "above-head task-category icon, 579+rec41[task] (f.java q()); name INFERRED"
+  },
+  "task_cat08_axe.png": {
+   "size": [
+    11,
+    11
+   ],
+   "origin_px": [
+    1,
+    17
+   ],
+   "sprite": 587,
+   "use": "above-head task-category icon, 579+rec41[task] (f.java q()); name INFERRED"
+  },
+  "task_cat09_pot_white.png": {
+   "size": [
+    11,
+    10
+   ],
+   "origin_px": [
+    1,
+    16
+   ],
+   "sprite": 588,
+   "use": "above-head task-category icon, 579+rec41[task] (f.java q()); name INFERRED"
+  },
+  "task_cat10_tent.png": {
+   "size": [
+    13,
+    10
+   ],
+   "origin_px": [
+    2,
+    16
+   ],
+   "sprite": 589,
+   "use": "above-head task-category icon, 579+rec41[task] (f.java q()); name INFERRED"
+  },
+  "task_cat11_animal_head.png": {
+   "size": [
+    10,
+    12
+   ],
+   "origin_px": [
+    1,
+    18
+   ],
+   "sprite": 590,
+   "use": "above-head task-category icon, 579+rec41[task] (f.java q()); name INFERRED"
+  },
+  "task_cat12_helmet.png": {
+   "size": [
+    13,
+    13
+   ],
+   "origin_px": [
+    2,
+    18
+   ],
+   "sprite": 591,
+   "use": "above-head task-category icon, 579+rec41[task] (f.java q()); name INFERRED"
+  },
+  "task_cat13_tree.png": {
+   "size": [
+    11,
+    11
+   ],
+   "origin_px": [
+    1,
+    17
+   ],
+   "sprite": 592,
+   "use": "above-head task-category icon, 579+rec41[task] (f.java q()); name INFERRED"
+  },
+  "task_cat14_spear.png": {
+   "size": [
+    14,
+    12
+   ],
+   "origin_px": [
+    3,
+    18
+   ],
+   "sprite": 593,
+   "use": "above-head task-category icon, 579+rec41[task] (f.java q()); name INFERRED"
+  },
+  "task_cat15_fish.png": {
+   "size": [
+    15,
+    9
+   ],
+   "origin_px": [
+    3,
+    16
+   ],
+   "sprite": 594,
+   "use": "above-head task-category icon, 579+rec41[task] (f.java q()); name INFERRED"
+  },
+  "task_cat16_eyes.png": {
+   "size": [
+    11,
+    10
+   ],
+   "origin_px": [
+    1,
+    16
+   ],
+   "sprite": 595,
+   "use": "above-head task-category icon, 579+rec41[task] (f.java q()); name INFERRED"
+  },
+  "task_bubble_food_meat.png": {
+   "size": [
+    22,
+    25
+   ],
+   "origin_px": [
+    20,
+    24
+   ],
+   "anim": 77,
+   "held_sprite": 679,
+   "use": "thought bubble anim 77+field3333, held frame (f3 of 16)"
+  },
+  "task_bubble_love_hearts.png": {
+   "size": [
+    22,
+    25
+   ],
+   "origin_px": [
+    20,
+    24
+   ],
+   "anim": 78,
+   "held_sprite": 680,
+   "use": "thought bubble anim 77+field3333, held frame (f3 of 16)"
+  },
+  "task_bubble_sleep_zzz.png": {
+   "size": [
+    22,
+    25
+   ],
+   "origin_px": [
+    20,
+    24
+   ],
+   "anim": 79,
+   "held_sprite": 681,
+   "use": "thought bubble anim 77+field3333, held frame (f3 of 16)"
+  },
+  "task_bubble_heal_cross.png": {
+   "size": [
+    22,
+    25
+   ],
+   "origin_px": [
+    20,
+    24
+   ],
+   "anim": 80,
+   "held_sprite": 682,
+   "use": "thought bubble anim 77+field3333, held frame (f3 of 16)"
+  },
+  "task_bubble_angry.png": {
+   "size": [
+    22,
+    25
+   ],
+   "origin_px": [
+    20,
+    24
+   ],
+   "anim": 81,
+   "held_sprite": 685,
+   "use": "thought bubble anim 77+field3333, held frame (f3 of 16)"
+  },
+  "task_bubble_sad.png": {
+   "size": [
+    22,
+    25
+   ],
+   "origin_px": [
+    20,
+    24
+   ],
+   "anim": 82,
+   "held_sprite": 686,
+   "use": "thought bubble anim 77+field3333, held frame (f3 of 16)"
+  },
+  "task_bubble_happy.png": {
+   "size": [
+    22,
+    25
+   ],
+   "origin_px": [
+    20,
+    24
+   ],
+   "anim": 83,
+   "held_sprite": 687,
+   "use": "thought bubble anim 77+field3333, held frame (f3 of 16)"
+  },
+  "task_bubble_happy2.png": {
+   "size": [
+    22,
+    25
+   ],
+   "origin_px": [
+    20,
+    24
+   ],
+   "anim": 84,
+   "held_sprite": 688,
+   "use": "thought bubble anim 77+field3333, held frame (f3 of 16)"
+  },
+  "task_bubble_happy3.png": {
+   "size": [
+    22,
+    25
+   ],
+   "origin_px": [
+    20,
+    24
+   ],
+   "anim": 85,
+   "held_sprite": 689,
+   "use": "thought bubble anim 77+field3333, held frame (f3 of 16)"
+  },
+  "task_bubble_poop.png": {
+   "size": [
+    22,
+    25
+   ],
+   "origin_px": [
+    20,
+    24
+   ],
+   "anim": 86,
+   "held_sprite": 683,
+   "use": "thought bubble anim 77+field3333, held frame (f3 of 16)"
+  },
+  "task_bubble_weapon_club.png": {
+   "size": [
+    22,
+    25
+   ],
+   "origin_px": [
+    20,
+    24
+   ],
+   "anim": 87,
+   "held_sprite": 684,
+   "use": "thought bubble anim 77+field3333, held frame (f3 of 16)"
+  },
+  "hud_food_meat.png": {
+   "size": [
+    10,
+    10
+   ],
+   "origin_px": [
+    -1,
+    -1
+   ],
+   "sprite": 623,
+   "use": "cursor/resource anim43 sprite"
+  },
+  "hud_wood_logs.png": {
+   "size": [
+    12,
+    9
+   ],
+   "origin_px": [
+    -1,
+    -1
+   ],
+   "sprite": 624,
+   "use": "cursor/resource anim44 sprite"
+  },
+  "hud_stone_pile.png": {
+   "size": [
+    12,
+    10
+   ],
+   "origin_px": [
+    -1,
+    -1
+   ],
+   "sprite": 625,
+   "use": "cursor/resource anim45 sprite"
+  },
+  "hud_bones_pile.png": {
+   "size": [
+    10,
+    9
+   ],
+   "origin_px": [
+    -1,
+    -1
+   ],
+   "sprite": 626,
+   "use": "cursor/resource anim46 sprite"
+  },
+  "hud_sand_pile.png": {
+   "size": [
+    10,
+    10
+   ],
+   "origin_px": [
+    -1,
+    0
+   ],
+   "sprite": 627,
+   "use": "INFERRED sand/dirt pile"
+  },
+  "cost_wood.png": {
+   "size": [
+    11,
+    8
+   ],
+   "origin_px": [
+    -1,
+    -2
+   ],
+   "sprite": 629,
+   "use": "build/upgrade cost icon i=0 stock2 (f.java 629+i)"
+  },
+  "cost_stone.png": {
+   "size": [
+    11,
+    9
+   ],
+   "origin_px": [
+    -1,
+    -1
+   ],
+   "sprite": 630,
+   "use": "cost icon i=1 stock3"
+  },
+  "cost_bones.png": {
+   "size": [
+    9,
+    8
+   ],
+   "origin_px": [
+    -2,
+    -2
+   ],
+   "sprite": 631,
+   "use": "cost icon i=2 stock4"
+  },
+  "hud_meat_raw.png": {
+   "size": [
+    9,
+    9
+   ],
+   "origin_px": [
+    -2,
+    -1
+   ],
+   "sprite": 628,
+   "use": "INFERRED"
+  },
+  "hud_berries.png": {
+   "size": [
+    12,
+    10
+   ],
+   "origin_px": [
+    0,
+    -1
+   ],
+   "sprite": 641,
+   "use": "INFERRED"
+  },
+  "hud_cooked_food.png": {
+   "size": [
+    15,
+    10
+   ],
+   "origin_px": [
+    -1,
+    -4
+   ],
+   "sprite": 650,
+   "use": "INFERRED bowl"
+  },
+  "hud_basket_food.png": {
+   "size": [
+    14,
+    15
+   ],
+   "origin_px": [
+    -2,
+    -3
+   ],
+   "sprite": 651,
+   "use": "INFERRED"
+  },
+  "weapon_club.png": {
+   "size": [
+    12,
+    12
+   ],
+   "origin_px": [
+    -3,
+    -4
+   ],
+   "sprite": 644,
+   "use": "menu sprite 644+0"
+  },
+  "weapon_stone.png": {
+   "size": [
+    10,
+    8
+   ],
+   "origin_px": [
+    -4,
+    -6
+   ],
+   "sprite": 645,
+   "use": "644+1"
+  },
+  "weapon_spear.png": {
+   "size": [
+    13,
+    13
+   ],
+   "origin_px": [
+    -3,
+    -3
+   ],
+   "sprite": 646,
+   "use": "644+2"
+  },
+  "weapon_stone_axe.png": {
+   "size": [
+    14,
+    14
+   ],
+   "origin_px": [
+    -3,
+    -2
+   ],
+   "sprite": 647,
+   "use": "644+3"
+  },
+  "weapon_bone_mace.png": {
+   "size": [
+    13,
+    14
+   ],
+   "origin_px": [
+    -3,
+    -2
+   ],
+   "sprite": 648,
+   "use": "644+4"
+  },
+  "weapon_tomahawk.png": {
+   "size": [
+    12,
+    12
+   ],
+   "origin_px": [
+    -4,
+    -3
+   ],
+   "sprite": 649,
+   "use": "644+5"
+  },
+  "mood_angry_red.png": {
+   "size": [
+    11,
+    11
+   ],
+   "origin_px": [
+    0,
+    0
+   ],
+   "sprite": 655,
+   "use": "mood face"
+  },
+  "mood_sad_orange.png": {
+   "size": [
+    11,
+    11
+   ],
+   "origin_px": [
+    0,
+    0
+   ],
+   "sprite": 656,
+   "use": "mood face"
+  },
+  "mood_neutral.png": {
+   "size": [
+    11,
+    11
+   ],
+   "origin_px": [
+    0,
+    0
+   ],
+   "sprite": 657,
+   "use": "mood face"
+  },
+  "mood_happy.png": {
+   "size": [
+    11,
+    11
+   ],
+   "origin_px": [
+    0,
+    0
+   ],
+   "sprite": 658,
+   "use": "mood face"
+  },
+  "mood_very_happy.png": {
+   "size": [
+    11,
+    11
+   ],
+   "origin_px": [
+    0,
+    0
+   ],
+   "sprite": 659,
+   "use": "mood face"
+  },
+  "ring_green.png": {
+   "size": [
+    17,
+    10
+   ],
+   "origin_px": [
+    -3,
+    -5
+   ],
+   "sprite": 601,
+   "use": "selection ring (f.java a(601))"
+  },
+  "ring_yellow.png": {
+   "size": [
+    17,
+    10
+   ],
+   "origin_px": [
+    -3,
+    -5
+   ],
+   "sprite": 602,
+   "use": "selection ring"
+  },
+  "ring_red.png": {
+   "size": [
+    17,
+    10
+   ],
+   "origin_px": [
+    -3,
+    -5
+   ],
+   "sprite": 603,
+   "use": "selection ring"
+  },
+  "gender_male.png": {
+   "size": [
+    11,
+    11
+   ],
+   "origin_px": [
+    0,
+    0
+   ],
+   "sprite": 621,
+   "use": "male symbol"
+  },
+  "gender_female.png": {
+   "size": [
+    8,
+    11
+   ],
+   "origin_px": [
+    -2,
+    0
+   ],
+   "sprite": 622,
+   "use": "female symbol"
+  },
+  "arrow_down_green.png": {
+   "size": [
+    11,
+    12
+   ],
+   "origin_px": [
+    0,
+    0
+   ],
+   "sprite": 818,
+   "use": "anim41 selection arrow sprite"
+  },
+  "arrow_down_yellow.png": {
+   "size": [
+    11,
+    12
+   ],
+   "origin_px": [
+    0,
+    0
+   ],
+   "sprite": 819,
+   "use": "anim42 sprite"
+  },
+  "rank_chevron0.png": {
+   "size": [
+    7,
+    6
+   ],
+   "origin_px": [
+    -3,
+    6
+   ],
+   "sprite": 604,
+   "use": "above-head need/rank chevron 604+n (f.java)"
+  },
+  "rank_chevron1.png": {
+   "size": [
+    7,
+    9
+   ],
+   "origin_px": [
+    -3,
+    7
+   ],
+   "sprite": 605,
+   "use": "above-head need/rank chevron 604+n (f.java)"
+  },
+  "rank_chevron2.png": {
+   "size": [
+    7,
+    12
+   ],
+   "origin_px": [
+    -3,
+    8
+   ],
+   "sprite": 606,
+   "use": "above-head need/rank chevron 604+n (f.java)"
+  },
+  "rank_chevron3.png": {
+   "size": [
+    7,
+    8
+   ],
+   "origin_px": [
+    -3,
+    7
+   ],
+   "sprite": 607,
+   "use": "above-head need/rank chevron 604+n (f.java)"
+  },
+  "rank_chevron4.png": {
+   "size": [
+    7,
+    11
+   ],
+   "origin_px": [
+    -3,
+    8
+   ],
+   "sprite": 608,
+   "use": "above-head need/rank chevron 604+n (f.java)"
+  },
+  "hpbar_frame0.png": {
+   "size": [
+    7,
+    4
+   ],
+   "origin_px": [
+    -1,
+    5
+   ],
+   "sprite": 609,
+   "use": "HP bar frame 609+maxHP/20 (f.java)"
+  },
+  "hpbar_frame1.png": {
+   "size": [
+    9,
+    4
+   ],
+   "origin_px": [
+    0,
+    5
+   ],
+   "sprite": 610,
+   "use": "HP bar frame 609+maxHP/20 (f.java)"
+  },
+  "hpbar_frame2.png": {
+   "size": [
+    11,
+    4
+   ],
+   "origin_px": [
+    1,
+    5
+   ],
+   "sprite": 611,
+   "use": "HP bar frame 609+maxHP/20 (f.java)"
+  },
+  "hpbar_frame3.png": {
+   "size": [
+    13,
+    4
+   ],
+   "origin_px": [
+    2,
+    5
+   ],
+   "sprite": 612,
+   "use": "HP bar frame 609+maxHP/20 (f.java)"
+  },
+  "hpbar_frame4.png": {
+   "size": [
+    15,
+    4
+   ],
+   "origin_px": [
+    3,
+    5
+   ],
+   "sprite": 613,
+   "use": "HP bar frame 609+maxHP/20 (f.java)"
+  },
+  "hpbar_frame5.png": {
+   "size": [
+    17,
+    4
+   ],
+   "origin_px": [
+    4,
+    5
+   ],
+   "sprite": 614,
+   "use": "HP bar frame 609+maxHP/20 (f.java)"
+  },
+  "hpbar_frame6.png": {
+   "size": [
+    24,
+    4
+   ],
+   "origin_px": [
+    0,
+    0
+   ],
+   "sprite": 615,
+   "use": "HP bar frame 609+maxHP/20 (f.java)"
+  },
+  "hpbar_frame7.png": {
+   "size": [
+    32,
+    4
+   ],
+   "origin_px": [
+    0,
+    0
+   ],
+   "sprite": 616,
+   "use": "HP bar frame 609+maxHP/20 (f.java)"
+  }
+ }
+}
