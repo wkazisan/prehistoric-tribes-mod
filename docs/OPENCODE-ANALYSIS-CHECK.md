@@ -130,3 +130,31 @@ FreeAI বলেছিল `_finish_level_setup` জোর করে full town �
 - Civilian skill growth by doing uncertain; work base per task সরলীকরণ।
 - Chief succession auto (PLAN chief-child), original player-chosen নয়।
 - Inside capacity L3 row-0: PLAN-এর জন্য L3 capacity L2 মানেই রাখা।
+
+---
+
+## অংশ ৩ — Research bundle (50 file) যাচাই
+
+Bundle: `research-bundle/` — RECONCILED (582 line), DEEP_ANALYSIS (400), SAVE_FORMAT_SPEC (82), metadata CSV (building/resource/map/save/evidence/text segments), EN/FR/DE/IT/ES text, javap bytecode, asset PNG।
+**নিরাপত্তা:** bundle-এর JAR ও token-থাকা reference ফাইল repo/Drive/report-এ তোলা হয়নি; Polish txt ফাইল খোলাই হয়নি।
+
+### ✅ Accepted
+- 12 named building, 26 internal type (সব buildable নয়); 12 setup q0–q11, 10 map segment, 10 story নাম।
+- Save RMS: t0 settings 10 byte, t1/t2 fixed 12,463 byte + sparse map overlay (marker −111..−122, delimiter 127); save_layout.csv offset যোগফল মেলে।
+- EN text: ui_labels-এ command list (form up!/call to arms!/villagers/dismiss/back to work/upgrade/demolish/get out!/info/repair/cancel upgrade/cancel repair/unload/select a chief) — আমাদের command-এর সঙ্গে মেলে; help_text-এ 12 building description + thought message; story_tutorial 236 segment।
+- Text প্রমাণ: **skill কাজ করলে বাড়ে** ("as a villager performs a task, the related skill grows") — আজ civil skill growth chance implement (cap 10, rate invented labelled)।
+- Metadata CSV: building_catalog (hut capacity 4 original; PLAN 10 override), map_scenario_index offset (শেষটা 39214; OpenCode-র 39414 ভুল ছিল), resource_rules 4 core resource।
+
+### ❌ Rejected / সংশোধন
+- Bundle-এর "newborn age 0" ও "`void_c` = newborn creation" — আগের যাচাই অনুযায়ী newborn **age 2**, `void_c` child-stealing transfer।
+- Save slot role bundle-এ "t1 full / t2 alternate, W-এর অর্থ অজানা" — যাচাই করা: **t1 campaign, t2 custom**; আমাদের save menu-তে slot 1 (campaign) / slot 2 (custom) label যোগ হয়েছে। Desktop JSON save রাখা হয়েছে (RMS binary PLAN desktop-এ দরকার নেই)।
+- Species 0/2 নাম অজানা বলা ঠিক; saber-tooth inferred মাত্র।
+
+### Implement (bundle থেকে)
+- **Story intro:** EN story segment q0–q7-এ map করে level শুরুর আগে page (Next/Skip/Begin), custom map-এ story নেই, English only।
+- **Help screen:** original building description + adapted controls, scrollable।
+- **Thought/UI message:** mood refuse ("leave me alone, tyrant!"), child labour, building ready + "we need a cook/armourer/dj/shaman", enemy sighted, we're under attack, building is lost, need resources।
+- **Menu art:** title_art + background_pi8 main menu/story-তে, icon + Gear Games + THQ Wireless logo About-এ; carrier/Orange ad ব্যবহার হয়নি।
+- **pi0/pi9 যাচাই:** current asset-এ icon আলাদা করে extract করা (72 PNG: task bubble/cat, HUD, weapon, mood, rank) আর tiles_exact 243 tile — sheet (pi0 128×136, pi9 76×111) reference মাত্র, missing tile নেই; নতুন task (upgrade/cage/release/graduate) glyph icon ব্যবহার করে।
+- **javap যাচাই:** b/f javap (মোট ~90k line) class ভাগ ও save path-এর সঙ্গে মেলে; Polish txt/class-bin-এর বিষয়বস্তু ব্যবহার করা হয়নি।
+- Screenshot proof: `repo/screenshots/fix-v7-menu.png`, `fix-v7-story.png`, `fix-v7-help.png`।

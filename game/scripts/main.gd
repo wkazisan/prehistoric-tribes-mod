@@ -170,6 +170,7 @@ var building_tex := {}
 var icon_tex := {}
 var animal_tex := {}
 var new_tex := {}
+var menu_tex := {}
 var ui_layer: CanvasLayer
 var hud_label: Label
 var info_label: Label
@@ -205,6 +206,69 @@ var chief_hut_at_start := false
 var breed_cooldown := [0.0,0.0,0.0]  # original stock[18] 750 ticks
 var enemy_stock_stage := [0,0,0]     # rec277/278 weapon stock grants
 var objective_text := ""
+# Original English story segments (story_tutorial.txt) mapped to
+# campaign levels q0-q7; custom maps get no story. English only.
+const STORY := {
+0:["Long ago these lands were a verdant wonderland. Giant mammoths roamed the forests... then the ice age began and killed everything. Well, almost everything.",
+"Chief! The ice is gone! The ice age is over! We can go outside again!",
+"The time has come to leave this cave and venture forth! Get your behinds out there!",
+"I'm hungry! And it's cold! Go and find me some shelter... and get me something to eat while you're at it!",
+"Let's start with some huts, a store and a kitchen. We'll need to gather materials to build with... let's get to work!"],
+1:["Chief! Some strange feral looking men are running towards the camp very quickly, what should we do?",
+"They look very angry... and they seem to be brandishing clubs in a threatening manner!",
+"Oh my... I guess they're not friendly after all... we'd probably better stop them...",
+"Now seems like the perfect opportunity to teach you the 'call to arms' command!",
+"We should build a gym and a range, and make ourselves new and better weapons!"],
+2:["Hail chief, here are our finest and most ferocious warriors!",
+"It's time to go and take on the world! Select the 'form up!' command and let's march!",
+"We come in peace! ... We'd better get out of here now if we want to leave in peace, one piece that is!",
+"Our men are worth three of theirs! Even if that were true, they'd still outnumber us ten to one!",
+"Thus the Avnotaklu tribe chased its hostile neighbours from the land."],
+3:["They've nicked all our women and kids!",
+"Don't you know the first thing about reproduction? Come men! Let us go and save our people from the cooking pot!",
+"And so it was that the Avnotaklu separated and went in search of their families...",
+"Sssssshhh! I think that's their settlement... let's see if we can't get closer...",
+"They're in this hut... we're gonna have to break it down. You saved us, our big strong, muscular heroes!"],
+4:["My name is Jafar and I have come to lead you to the promised land, where the sun shines all year round!",
+"After many days a mountain loomed on the horizon and at its feet there stood an oasis.",
+"Chief, the tribe are miserable, they don't want to go any further, can't we just go home?",
+"No! We must carry on! There's nothing but zombies for us back home!",
+"Behold! They have blocked the way back, tis a sign! We must go on!"],
+5:["Chief! We've found a cave! It looks deep, maybe it leads through the mountain?",
+"A thousand greetings, oh mighty chief, we've been expecting you!",
+"This is not the land you seek, but you are here! And we are in need of slaves...",
+"Attack! Take the women and the children... kill the old ones and the chief!",
+"The prophecy! That cactii-addled shaman was right! Protect the chief!"],
+6:["It seems like we've built our camp near someone's watering hole... those tigers don't look happy.",
+"Zombies, tigers, barbarians, what next? We'd better keep an eye on them...",
+"We used them against our enemies once... why not try it again? Well volunteered!",
+"I've learned some new moves! I can conjure disease and give people niagra love potion!",
+"We're going to have to use every means at our disposal to get out of this place."],
+7:["We have journeyed far and wide to find this place. I am tired of wandering, so let us make this place our home.",
+"We do not know when peril will strike... oh, there it is.",
+"More barbarians! I've had enough of these guys, let's deal with them once and for all!",
+"Fighting for peace? Isn't that a bit of a contradiction in terms? Shut up and start killing!",
+"And so it was that the Avnotaklu came to find their home."],
+}
+# Original building descriptions (help_text.txt), PLAN buildings labelled.
+const BUILDING_DESC := {
+"armoury":"An armourer produces weapons here.",
+"training":"Warriors improve melee and throwing skills here. (gym+range+PIA merged)",
+"hut":"Villagers rest and reproduce here. (PLAN: one hut houses ten tribesmen)",
+"chief_hut":"The chief lives here and the elders meet here to solve the tribes' problems.",
+"kitchen":"People eat here, a cook is needed to cook meals.",
+"store":"All available resources and weapons are stored here.",
+"disco":"People come here to raise their spirits: rest, dance, drink a shot of tigerilla. A DJ is needed.",
+"sanctuary":"The shaman communes with the gods here. He can heal people and conjure spells.",
+"nursery":"Small children will play here instead of roaming around the map. It's kind of like a pen.",
+"tower":"Guards can see further and attack the enemy with throwing weapons from a tower.",
+"church":"(New) The Father marries couples here; prayer raises spirits.",
+"shop":"(New) Free shop: fruit becomes alcohol for the disco.",
+"byre":"(New) Cattle live here; the herdsman milks them.",
+"low_chief":"(New) A low chief rules this zamindari base.",
+}
+var story_pages: Array = []
+var story_page := 0
 var carryover_applied := false  # campaign carryover: keep roles/marriages
 var villager_cycle := -1        # Villagers/Info command cursor
 
@@ -223,7 +287,16 @@ func _ready() -> void:
 	_show_main_menu()
 	_play_music()
 	var args := OS.get_cmdline_user_args()
-	if "--screenshot" in args or "--shot-day" in args or "--shot-night" in args or "--shot-village" in args:
+	if "--shot-menu" in args or "--shot-story" in args or "--shot-help" in args:
+		if "--shot-story" in args: start_level(0)
+		elif "--shot-help" in args: _show_help()
+		await get_tree().create_timer(1.5).timeout
+		var shot2 := "res://screenshot.png"
+		for a in args:
+			if a.begins_with("--shot-out="): shot2 = a.trim_prefix("--shot-out=")
+		get_viewport().get_texture().get_image().save_png(shot2)
+		get_tree().quit()
+	elif "--screenshot" in args or "--shot-day" in args or "--shot-night" in args or "--shot-village" in args:
 		var shot_level := 11
 		for a in args:
 			if a.begins_with("--shot-level="): shot_level = int(a.trim_prefix("--shot-level="))
@@ -301,6 +374,9 @@ func _load_assets() -> void:
 			"res://assets_local/animals/saber_idle_a_d0_f0.png" if a=="tiger" else "",
 			"res://assets_local/new/%s.png" % a])
 		if t: animal_tex[a] = t
+	for n in ["background_pi8","title_art","icon","gear_games","thq_wireless"]:
+		var mt := _load_tex("res://assets_local/menu/%s.png" % n)
+		if mt: menu_tex[n] = mt
 	for n in ["church","shop","byre","rice_field","rice_ripe","bridge","grave",
 			"cage","trap_pit","training","long_hut","drum","torch","bow","shield"]:
 		var t := _load_tex("res://assets_local/new/%s.png" % n)
@@ -521,6 +597,8 @@ func _build_ui() -> void:
 		if c is Button: _style_btn(c)
 	menu_panel = PanelContainer.new()
 	menu_panel.set_anchors_preset(Control.PRESET_CENTER)
+	menu_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	menu_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	menu_panel.add_theme_stylebox_override("panel", _parchment())
 	ui_layer.add_child(menu_panel)
 
@@ -536,10 +614,23 @@ func _menu_box(title: String) -> VBoxContainer:
 	v.add_child(l)
 	return v
 
+func _menu_art(v: VBoxContainer, name: String, w: float) -> void:
+	if not menu_tex.has(name): return
+	var tr := TextureRect.new()
+	tr.texture = menu_tex[name]
+	var tex: Texture2D = menu_tex[name]
+	tr.custom_minimum_size = Vector2(w, w*tex.get_height()/maxf(tex.get_width(),1.0))
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	v.add_child(tr)
+
 func _show_main_menu() -> void:
 	in_game = false
 	paused = false
 	var v := _menu_box("PREHISTORIC TRIBES")
+	_menu_art(v, "title_art", 150.0)
+	_menu_art(v, "background_pi8", 300.0)
 	_btn(v, "Campaign (12 levels, all unlocked)", func(): _show_level_menu(false))
 	_btn(v, "Custom Game (custom maps)", func(): _show_level_menu(true))
 	_btn(v, "Load Game", func(): _show_save_menu(false))
@@ -593,22 +684,43 @@ func _show_options() -> void:
 func _show_help() -> void:
 	var v := _menu_box("Help")
 	var l := Label.new()
-	l.text = "Left-click / drag box: select villagers.\nRight-click land, tree, stone, bush, water, animal or building: order.\nBuild button: choose a building, click land. Bridge and tiger trap there too.\nAction bar: gather, rice, hunt, train, scout, guard, marry, pray, shop, disco, bath, spell.\nWASD / screen edge / middle-drag: scroll. Wheel: zoom.\nSpace: pause menu. 1/2/3: speed. F5: save, F9: load. Esc: menu.\nKeep people fed, rested and happy. Chief nearby makes work faster."
-	v.add_child(l)
-	_btn(v, "Back", func(): _show_main_menu())
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(620,0)
+	var lines: Array = ["Lead your tribe in its bid to survive in the prehistoric world. There are 4 types of resources: food, wood, stones and bones.",
+	"Each villager has name, gender, age, happiness, hit points, hunger, tiredness, weapon and skills. Skills grow by performing the task.",
+	"",
+	"Controls (adapted): Left-click / drag box: select. Right-click land, tree, stone, bush, water, animal or building: order.",
+	"Build button: choose a building, click land (red reason = cannot place there). Bridge and tiger pit trap there too.",
+	"Action bar: gather, rice, hunt, train, scout, guard, marry, pray, shop, disco, bath, Call Arms, Form Up, Villagers, Spell.",
+	"WASD / screen edge / middle-drag / minimap click: scroll. Wheel: zoom. Space: pause. 1/2/3: speed. F5: save, F9: load.",
+	"",
+	"Buildings:"]
+	for bname in BUILD_ORDER:
+		lines.append(BUILDINGS[bname]["label"]+": "+BUILDING_DESC.get(bname,""))
+	lines.append("")
+	lines.append("Keep people fed, rested and happy. The chief nearby makes work faster. Enemy attacks only after year 40.")
+	l.text = "\n".join(lines)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(640,560)
+	scroll.add_child(l)
+	v.add_child(scroll)
+	_btn(v, "Back", func(): _show_main_menu() if not in_game else _toggle_pause_menu())
 
 func _show_about() -> void:
 	var v := _menu_box("About")
 	var l := Label.new()
 	l.text = "Prehistoric Tribes (2008) — private fan rewrite.\nFor Zisan's personal fun and education only.\nNot open source, not commercial. Original game (c) THQ Wireless / Gear Games."
 	v.add_child(l)
+	_menu_art(v, "icon", 72.0)
+	_menu_art(v, "gear_games", 192.0)
+	_menu_art(v, "thq_wireless", 240.0)
 	_btn(v, "Back", func(): _show_main_menu())
 
 func _show_save_menu(saving: bool) -> void:
 	var v := _menu_box("Save Game" if saving else "Load Game")
 	for slot in range(1, 7):
 		var exists := FileAccess.file_exists("user://save%d.json" % slot)
-		_btn(v, "Slot %d %s" % [slot, "(saved)" if exists else "(empty)"], func():
+		_btn(v, "Slot %d%s %s" % [slot, " (campaign)" if slot==1 else " (custom)" if slot==2 else "", "(saved)" if exists else "(empty)"], func():
 			save_slot = slot
 			if saving: save_game(slot)
 			elif exists: load_game(slot)
@@ -682,6 +794,30 @@ func start_level(idx: int) -> void:
 	objective_text = _objective_for(idx)
 	_say("%s — %s. %s" % [lv["name"], lv["kind"], objective_text])
 	queue_redraw()
+	if STORY.has(idx) and "-s" not in OS.get_cmdline_args():
+		story_pages = STORY[idx]
+		story_page = 0
+		_show_story_page()
+
+func _show_story_page() -> void:
+	paused = true
+	var lv: Dictionary = LEVELS[level_idx]
+	var v := _menu_box(str(lv["name"]) + " — " + str(lv["kind"]))
+	_menu_art(v, "background_pi8", 360.0)
+	var l := Label.new()
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(560,0)
+	l.add_theme_font_size_override("font_size", 19)
+	l.text = str(story_pages[story_page])
+	v.add_child(l)
+	var pg := Label.new()
+	pg.text = "Story %d / %d" % [story_page+1, story_pages.size()]
+	v.add_child(pg)
+	if story_page+1 < story_pages.size():
+		_btn(v, "Next", func(): story_page+=1; _show_story_page())
+	else:
+		_btn(v, "Begin", func(): menu_panel.visible=false; paused=false)
+	_btn(v, "Skip story", func(): menu_panel.visible=false; paused=false)
 
 func _new_stock() -> Dictionary:
 	return {"cooked":20,"food":60,"wood":120,"stone":80,"bones":20,"rice":20,
@@ -1370,7 +1506,7 @@ func _set_task(v: Dictionary, task: String, pos: Vector2, target_id: int = -1, s
 	# autonomous tasks are never blocked. Call-to-arms uses source
 	# "arms" and also bypasses.
 	if source == "player" and v["mood"] < 10.0 and task not in ["eat","sleep","disco","idle"]:
-		if v["tribe"]==0: _say(v["name"] + " refuses: mood too low")
+		if v["tribe"]==0: _say(v["name"] + ": leave me alone, tyrant! I'm depressed.")
 		return
 	v["task"] = task
 	v["inside"] = -1
@@ -1498,7 +1634,7 @@ func _action_order(action: String) -> void:
 		return
 	for v in sel:
 		if v["age"]<12 and action not in ["bath"]:
-			_say(v["name"]+" is a child, cannot work"); continue
+			_say(v["name"]+": don't you know child labour is immoral?"); continue
 		match action:
 			"food","wood","stone","fish","meat","bones":
 				var p := _find_resource(v["pos"], action)
@@ -2382,6 +2518,13 @@ func _villager_task(v: Dictionary, dt: float) -> void:
 		return
 	# Working.
 	v["timer"] += dt*_work_rate(v)
+	# Original text: "skills grow by performing the task" — civil
+	# skill chance growth while working, capped at 10 (rate invented,
+	# ~1 point per 100s of work; combat skills grow in training).
+	if task not in ["fight","hunt","slaughter","move","idle"] and rng.randf() < dt*0.01:
+		var sname := _task_skill_name(task)
+		if sname not in ["melee","throwing"] and _skill(v,sname) < 10:
+			_set_skill(v, sname, _skill(v,sname)+1)
 	var done := false
 	match task:
 		"move": done=true
@@ -2454,7 +2597,12 @@ func _villager_task(v: Dictionary, dt: float) -> void:
 				b["progress"] += dt*0.05*_work_rate(v)
 				if b["progress"]>=1.0:
 					b["built"]=true; b["hp"]=b["max_hp"]; done=true
-					if b["tribe"]==0: _say(BUILDINGS[b["type"]]["label"]+" built")
+					if b["tribe"]==0:
+						var need_role: String = {"kitchen":"cook","armoury":"armourer","disco":"dj","sanctuary":"shaman"}.get(b["type"],"")
+						var has_role := false
+						for o in villagers:
+							if o["alive"] and o["tribe"]==0 and o["role"]==need_role: has_role=true
+						_say(BUILDINGS[b["type"]]["label"]+" building is ready." + ((" We need a "+need_role+".") if need_role!="" and not has_role else ""))
 		"upgrade":
 			var b := _building_by_id(v["target_id"])
 			if b.is_empty() or b["hp"]<=0 or not b.get("upgrading",false):
@@ -2903,7 +3051,7 @@ func _drum(tribe: int, pos: Vector2) -> void:
 	if tribe==0:
 		if sim_time-last_drum_time <= 20.0: return
 		last_drum_time = sim_time
-		_say("Drum! Enemy or tiger spotted!")
+		_say("Enemy sighted! Drum!")
 	for v in villagers:
 		if v["tribe"]!=tribe or not v["alive"]: continue
 		if v["pos"].distance_to(pos) > 650.0: continue
@@ -3130,7 +3278,7 @@ func _destroy_building(b: Dictionary, attacker: Dictionary) -> void:
 	for o in villagers:
 		if int(o.get("inside",-1))==b["id"]:
 			o["inside"]=-1; o["task"]="idle"; o["state"]="idle"
-	if b["tribe"]==0: _say(BUILDINGS[b["type"]]["label"]+" destroyed!")
+	if b["tribe"]==0: _say(BUILDINGS[b["type"]]["label"]+" building is lost!")
 	if was_player_chief and chief_hut_at_start and level_idx!=3 and level_idx!=11 and game_over=="":
 		# Slot-1 lose substitute (identity UNKNOWN, labelled invented).
 		verdict_timer=2.0; verdict_won=false
@@ -3596,7 +3744,7 @@ func _send_wave(tribe: int, x: int) -> void:
 		wave_attacker_ids.append(nv["id"])
 		sent+=1
 	wave_active = sent>0
-	if tribe==1 and wave_active: _say("Enemy wave attacking!")
+	if tribe==1 and wave_active: _say("We're under attack!")
 
 func _weakest_base(tribe: int) -> Vector2:
 	var best := _village_center(tribe); var best_score := 1e18
@@ -4015,7 +4163,7 @@ func _place_build_mode(world: Vector2) -> void:
 	if reason != "":
 		_say("Cannot build here: "+reason); return  # keep placing
 	if not _pay(0,d["cost"]):
-		_say("Not enough wood/stone/bones"); return
+		_say("Need resources! Not enough wood/stone/bones"); return
 	var bi := _add_building(build_mode,0,t,1,false)
 	build_mode=""
 	build_panel.visible=false

@@ -18,6 +18,12 @@
 - Nursery graduation weapon/wait (PLAN 14); cage/release by worker,
   children mood near caged tiger (PLAN 32).
 - Throwing skill in projectile damage (throwing/3 + weapon bonus).
+- Research bundle verified (report part 3): English story intro
+  pages q0-q7 (Next/Skip, custom maps unblocked), help screen with
+  original building descriptions, thought messages, civil skill
+  growth by performing tasks, save slot 1 campaign / 2 custom.
+- Menu art: original title/background in main menu and story,
+  icon + Gear Games/THQ logos in About. No carrier ad.
 
 ## 2026-12-29 — Claude analysis check + fundamental-rules audit (fix-v6)
 - Report: analysis/CLAUDE-ANALYSIS-CHECK.md. Stone cost 0/5/0,
