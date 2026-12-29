@@ -52,3 +52,27 @@ implemented yet.
 | q9 forest belt (custom) | | | | | |
 | q10 slaughter (custom) | | | | | |
 | q11 plot of land (custom) | | | | | |
+8. **Diseases and sanctuary.** New diseases: (a) red-body sickness —
+   patient turns red and lies in front of the sanctuary; (b) cholera —
+   if not treated quickly the patient defecates in the river and all
+   fish die for 10 years; fish can be caught in one place and released
+   in another by a new fisherman job; (c) tree disease — a person
+   slowly turns into a tree. Sanctuary gets a patient lying area in
+   front. The shaman does not sit idle: he walks around the village
+   treating people, and if a couple has no child for a long time he
+   casts baby magic on them. A shaman assistant stays inside the
+   sanctuary and fetches medicine from the jungle.
+9. **Burial.** When someone dies, the whole village gathers, digs a
+   grave and buries them; anyone in the village can dig.
+10. **Kitchen** seats more people.
+11. **Weapons.** Review current wood/stone weapons and what else can be
+    made, including from other materials.
+12. **Gym + Range + PIA merged** into one training building. Graduates
+    ordered as scout patrol the village, otherwise they sit. Trainees
+    carry a mic: on seeing the enemy they shout into it and everyone
+    gathers at that spot.
+13. **Shop.** A grocery-like shop where villagers buy alcohol and have
+    fun. Disco: everyone dances naked. Villagers sometimes bathe in
+    the river.
+14. **Nursery graduates** leave, take their preferred weapon from the
+    store themselves; if the store has none, they sit there waiting.
