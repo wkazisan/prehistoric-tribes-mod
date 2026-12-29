@@ -17,6 +17,24 @@ func _init() -> void:
 	for i in 60:
 		main._process(1.0 / 60.0)
 	assert(main.v_pos[0].x > before.x + 30.0, "villager walks to target")
+	# Drag box selection + group move
+	var c: Vector2 = main.v_pos[0]
+	main._select_box(c - Vector2(500, 500), c + Vector2(500, 500))
+	assert(main.selected_list.size() == 24, "drag box selects all in box")
+	main._order_move(c + Vector2(300, 0))
+	for i in main.selected_list:
+		assert(main.v_has_target[i], "group move order")
+	# Walk animation: direction + frame advance with distance
+	assert(main._dir_of(Vector2(1, 0)) == 0, "dir right")
+	assert(main._dir_of(Vector2(0, 1)) == 2, "dir down")
+	assert(main._dir_of(Vector2(-1, 0)) == 4, "dir left")
+	assert(main._dir_of(Vector2(0, -1)) == 6, "dir up")
+	var walk0: float = main.v_walk[0]
+	for i in 30:
+		main._process(1.0 / 60.0)
+	assert(main.v_walk[0] > walk0 + 10.0, "walk distance advances frames")
+	assert(main.villager_frames["male"].size() == 8, "8 directions loaded")
+	assert(main.villager_frames["female"][2][1] != null, "female frames loaded")
 	# Scale: 1000 villagers update cost
 	main._spawn_villagers(976)
 	assert(main.v_pos.size() == 1000, "1000 villagers")

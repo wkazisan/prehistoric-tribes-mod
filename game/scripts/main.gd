@@ -31,23 +31,31 @@ var terrain: PackedByteArray = PackedByteArray()
 var explored: PackedByteArray = PackedByteArray()
 var tile_tex: Dictionary = {}  # original tile id -> Texture2D (exact render)
 var tile_id: PackedByteArray = PackedByteArray()  # per-cell original tile id
-var villager_frames: Array = []  # 4 direction frames, native 12x25
+var villager_frames: Dictionary = {}  # kind -> [dir][frame], original pd0 anim table
+const VILLAGER_KINDS := ["male", "female", "elder", "child"]
 
 # Villager data (parallel arrays)
 var v_pos: Array[Vector2] = []
 var v_target: Array[Vector2] = []
 var v_has_target: Array[bool] = []
 var v_name: Array[String] = []
-var selected: int = -1
+var v_kind: Array[String] = []
+var v_dir: Array[int] = []  # 0=right,1=down-right,2=down,3=down-left,4=left,5=up-left,6=up,7=up-right
+var v_walk: Array[float] = []  # distance walked, drives 4-frame cycle
+var selected_list: Array[int] = []
+var selected: int = -1  # first selected, for HUD/tests
 
 var resources := {"food": 100, "wood": 80, "stone": 40, "bones": 10}
 var camera: Camera2D
 var hud_label: Label
 var info_label: Label
 var minimap: TextureRect
-var dragging := false
+var dragging := false  # middle-mouse camera drag
 var drag_start := Vector2.ZERO
 var cam_start := Vector2.ZERO
+var selecting := false  # left-mouse drag box selection
+var select_start := Vector2.ZERO  # screen coords
+var select_now := Vector2.ZERO
 var rng := RandomNumberGenerator.new()
 var fog_timer := 0.0
 
@@ -70,7 +78,10 @@ func _ready() -> void:
 	_update_fog()
 	queue_redraw()
 	if "--screenshot" in OS.get_cmdline_user_args():
-		await get_tree().create_timer(1.0).timeout
+		_select_box(camera.position - Vector2(160, 110),
+			camera.position + Vector2(160, 110))
+		_order_move(camera.position + Vector2(120, 40))
+		await get_tree().create_timer(1.2).timeout
 		var img := get_viewport().get_texture().get_image()
 		img.save_png("res://screenshot.png")
 		get_tree().quit()
@@ -149,10 +160,15 @@ func _load_assets() -> void:
 		var tex := _load_tex("res://assets_local/tiles_exact/tile_%03d.png" % id)
 		if tex:
 			tile_tex[id] = tex
-	for i in 4:
-		var tex := _load_tex("res://assets_local/villager/frame%d.png" % i)
-		if tex:
-			villager_frames.append(tex)
+	for kind in VILLAGER_KINDS:
+		var dirs: Array = []
+		for d in 8:
+			var frames: Array = []
+			for f in 4:
+				frames.append(_load_tex(
+					"res://assets_local/villager2/%s_d%d_f%d.png" % [kind, d, f]))
+			dirs.append(frames)
+		villager_frames[kind] = dirs
 
 
 func _read_asset_mapping() -> Dictionary:
@@ -179,6 +195,11 @@ func _spawn_villagers(count: int) -> void:
 		v_target.append(p)
 		v_has_target.append(false)
 		v_name.append(NAMES[i % NAMES.size()] + " " + str(i / NAMES.size() + 1))
+		var kind := "female" if i % 2 == 1 else "male"
+		if i % 9 == 8: kind = "elder"
+		v_kind.append(kind)
+		v_dir.append(2)
+		v_walk.append(0.0)
 
 
 func _build_hud() -> void:
@@ -209,10 +230,12 @@ func _refresh_hud() -> void:
 	hud_label.text = "  Food %d    Wood %d    Stone %d    Bones %d    Villagers %d" % [
 		resources["food"], resources["wood"], resources["stone"],
 		resources["bones"], v_pos.size()]
-	if selected >= 0:
+	if selected_list.size() > 1:
+		info_label.text = "Selected: %d villagers — right-click to move together" % selected_list.size()
+	elif selected >= 0:
 		info_label.text = "Selected: %s — right-click to move" % v_name[selected]
 	else:
-		info_label.text = "Left-click a villager, right-click to move. Drag / edge / WASD to scroll, wheel to zoom."
+		info_label.text = "Click or drag a box to select villagers, right-click to move. Edge / WASD to scroll, wheel to zoom."
 
 
 func _refresh_minimap() -> void:
@@ -268,7 +291,10 @@ func _process(delta: float) -> void:
 			if to.length() < 4.0:
 				v_has_target[i] = false
 			else:
-				v_pos[i] += to.normalized() * speed * delta
+				var step: Vector2 = to.normalized() * speed * delta
+				v_pos[i] += step
+				v_walk[i] += step.length()
+				v_dir[i] = _dir_of(to)
 				moved = true
 		elif rng.randf() < delta * 0.05:
 			v_target[i] = v_pos[i] + Vector2(rng.randf_range(-88, 88), rng.randf_range(-64, 64))
@@ -301,16 +327,49 @@ func _unhandled_input(event: InputEvent) -> void:
 			dragging = mb.pressed
 			drag_start = mb.position
 			cam_start = camera.position
-		elif mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
-			_select_at(get_global_mouse_position())
-		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed and selected >= 0:
-			v_target[selected] = get_global_mouse_position()
-			v_has_target[selected] = true
-	elif event is InputEventMouseMotion and dragging:
+		elif mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				selecting = true
+				select_start = mb.position
+				select_now = mb.position
+			elif selecting:
+				selecting = false
+				if select_start.distance_to(mb.position) < 6.0:
+					_select_at(get_global_mouse_position())
+				else:
+					_select_box(_screen_to_world(select_start),
+						_screen_to_world(mb.position))
+				queue_redraw()
+		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed \
+				and not selected_list.is_empty():
+			_order_move(get_global_mouse_position())
+	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
-		camera.position = cam_start - (mm.position - drag_start) / camera.zoom.x
-		_clamp_camera()
-		queue_redraw()
+		if dragging:
+			camera.position = cam_start - (mm.position - drag_start) / camera.zoom.x
+			_clamp_camera()
+			queue_redraw()
+		elif selecting:
+			select_now = mm.position
+			queue_redraw()
+
+
+func _dir_of(to: Vector2) -> int:
+	# 8 original directions, sector by angle (0=right, clockwise in screen space)
+	var sector := int(round(to.angle() / (PI / 4.0)))
+	return ((sector % 8) + 8) % 8
+
+
+func _screen_to_world(screen: Vector2) -> Vector2:
+	var vp := get_viewport_rect().size
+	return camera.position + (screen - vp * 0.5) / camera.zoom.x
+
+
+func _set_selected(list: Array[int]) -> void:
+	selected_list = list
+	selected = list[0] if not list.is_empty() else -1
+	_refresh_hud()
+	queue_redraw()
 
 
 func _select_at(world: Vector2) -> void:
@@ -321,9 +380,28 @@ func _select_at(world: Vector2) -> void:
 		if d < best_d:
 			best_d = d
 			best = i
-	selected = best
-	_refresh_hud()
-	queue_redraw()
+	_set_selected([best] as Array[int] if best >= 0 else [] as Array[int])
+
+
+func _select_box(a: Vector2, b: Vector2) -> void:
+	var rect := Rect2(a, Vector2.ZERO).expand(b)
+	var list: Array[int] = []
+	for i in v_pos.size():
+		if rect.has_point(v_pos[i]):
+			list.append(i)
+	_set_selected(list)
+
+
+func _order_move(world: Vector2) -> void:
+	# Group move: keep formation-ish grid offsets around the click point.
+	var n := selected_list.size()
+	var cols := int(ceil(sqrt(float(n))))
+	for k in n:
+		var i := selected_list[k]
+		var off := Vector2((k % cols) - (cols - 1) / 2.0,
+			(k / cols) - (cols - 1) / 2.0) * Vector2(16, 12)
+		v_target[i] = world + off
+		v_has_target[i] = true
 
 
 func _draw() -> void:
@@ -346,24 +424,34 @@ func _draw() -> void:
 				draw_texture(tile_tex[id], pos - TILE_ANCHOR)
 			else:
 				draw_rect(Rect2(pos, Vector2(TILE_W, TILE_H)), TERRAIN_COLORS[terrain[i]])
-	# Villagers (native 12x25, ~1 tile wide, 1.5 tiles tall as original).
+	# Villagers: original 8-direction, 4-frame walk cycle from pd0 anim
+	# table (anim 0 adult, anim 6 child), rendered from his JAR sprites.
+	# Canvas 48x48, feet at (25,42) in canvas -> draw at p-(25,42).
 	for i in v_pos.size():
 		var p: Vector2 = v_pos[i]
 		if p.x < origin.x - 24 or p.y < origin.y - 32 \
 				or p.x > origin.x + vp.x + 24 or p.y > origin.y + vp.y + 24:
 			continue
-		if i == selected:
-			draw_arc(p, 9.0, 0, TAU, 24, Color.YELLOW, 1.0)
-		if villager_frames.size() == 4:
-			var dir := 2
+		if i in selected_list:
+			# original selection ring (oval at feet)
+			draw_set_transform(p, 0, Vector2(1, 0.45))
+			draw_arc(Vector2.ZERO, 9.0, 0, TAU, 24, Color(0.4, 1.0, 0.3), 1.2)
+			draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+		var frames: Array = villager_frames.get(v_kind[i], [])
+		if frames.size() == 8:
+			var frame := 0
 			if v_has_target[i]:
-				var to: Vector2 = v_target[i] - p
-				if absf(to.x) > absf(to.y):
-					dir = 0 if to.x < 0 else 1
-				else:
-					dir = 3 if to.y < 0 else 2
-			var bob := -1.0 if v_has_target[i] and int(Time.get_ticks_msec() / 180 + i) % 2 == 0 else 0.0
-			draw_texture(villager_frames[dir], p + Vector2(-6, -24 + bob))
+				frame = int(v_walk[i] / 5.5) % 4
+			var tex: Texture2D = frames[v_dir[i]][frame]
+			if tex:
+				draw_texture(tex, p - Vector2(25, 42))
 		else:
 			draw_circle(p + Vector2(0, -18), 4.0, Color(0.85, 0.62, 0.42))
 			draw_rect(Rect2(p.x - 4, p.y - 14, 8, 14), Color(0.55, 0.35, 0.20))
+	# Drag selection box
+	if selecting and select_start.distance_to(select_now) >= 6.0:
+		var a := _screen_to_world(select_start)
+		var b := _screen_to_world(select_now)
+		var rect := Rect2(a, Vector2.ZERO).expand(b)
+		draw_rect(rect, Color(0.4, 1.0, 0.3, 0.15))
+		draw_rect(rect, Color(0.4, 1.0, 0.3), false, 1.0)
