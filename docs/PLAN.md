@@ -23,6 +23,11 @@ implemented yet.
 6. **Chief family.** Chief and chief's wife live in the chief's hut;
    only the chief has children with the chief's wife. The chief's child
    becomes the next chief, strong from birth.
+7. **Marriage.** Villagers have white or black skin. Whoever likes
+   someone marries them; a wedding ceremony with the whole village.
+   A separate church building with a Church Father who only performs
+   marriages and never marries himself. Children only with one's own
+   spouse.
 
 ## Level changes
 
