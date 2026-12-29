@@ -137,3 +137,8 @@ implemented yet.
     mood and reducing disease.
 36. **Map size 4x** the current biggest, scaled per level; custom maps
     big because many people. **No population limit.**
+37. **Answers 29 Dec 2026:** desktop version first; map 4x in both
+    length and width (e.g. 96x96 -> 384x384); single player only, he
+    plays alone; new sprites shown to him for approval each time;
+    stage order approved (stage 1 original game with big map,
+    playtest, then new systems).
