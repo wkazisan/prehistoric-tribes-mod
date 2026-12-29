@@ -10,7 +10,11 @@ implemented yet.
 2. **Every map bigger.** Enlarge each level's map (up to the engine's 96x96 cap).
 3. **Animals.** Tigers stay as the dangerous wild animal. Add cow, buffalo
    and goat as food animals (peaceful, hunted for food). New sprites in the
-   original style, approved by Zisan 29 Dec 2026.
+   original style, approved by Zisan 29 Dec 2026. Villagers hunt them with
+   the existing hunting task, same as wild animals.
+4. **Rice farming.** Plant rice, it grows, villagers harvest it on the
+   player's order, carry it in, and the cook takes it to the kitchen to
+   cook. New field sprites in the original style.
 
 ## Level changes
 
