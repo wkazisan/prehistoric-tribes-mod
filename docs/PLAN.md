@@ -135,3 +135,5 @@ implemented yet.
     jealousy, pride after victory, laziness, parents caring/teaching
     children, revenge when family killed, prayer at church calming
     mood and reducing disease.
+36. **Map size 4x** the current biggest, scaled per level; custom maps
+    big because many people. **No population limit.**
