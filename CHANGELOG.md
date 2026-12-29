@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026-12-29 — Logic audit fix + housing/menu/terrain (fix-v4)
+- Audit: analysis/LOGIC-AUDIT.md. Restored wave attack, needs, birth,
+  meat/bone gather, cargo 2-3, cook +1, worker capacity, child no
+  work, training cap, building damage half.
+- Housing distributed by hut capacity 10; assign enters building.
+- Build menu with building icons+costs; action bar icons.
+- Campaign (12) and Custom maps separate menus.
+- Terrain organic: shore sand/reeds, dirt edges/texture, rock/tree
+  columns broken, grass variation, dirt clearing, softer light,
+  livestock separation. No enemy theft before year 40.
+
+## 2026-12-29 — Stand still, minimap jump, 40-year peace, hunt + collision fix (fix-v4)
+
+- Unassigned player villagers stand in one place until given a task
+  (eat/sleep/flee still interrupt; enemy AI keeps its jobs).
+- Minimap click/drag moves the camera to that part (clamped to map).
+- Enemy attacks only after at least 40 years (1 min = 1 year; HUD
+  year counter from level start). Enemy still builds/lives/defends;
+  level 4 capture-defend waves kept as its design.
+- Hunt/attack order fixed: bigger click radius on animal/enemy
+  sprite body, nearest target, order feedback message.
+- Buildings block walking: villagers path around house footprints,
+  entering only when the destination is inside (door/work slot).
+
 ## 2026-12-29 — Playtest video fix pass (fix-v3)
 
 - Night/fog: dark-blue tint + building/torch light radius, never pure
