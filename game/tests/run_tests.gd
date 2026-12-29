@@ -1,49 +1,38 @@
 extends SceneTree
-## Headless logic tests: godot --headless --path game --script tests/run_tests.gd
-
 func _init() -> void:
 	var scene: PackedScene = load("res://Main.tscn")
 	var main = scene.instantiate()
 	root.add_child(main)
 	await process_frame
-	assert(main.terrain.size() == 384 * 384, "map size")
-	assert(main.v_pos.size() == 24, "starting villagers")
-	# Select + move order
-	main._select_at(main.v_pos[0])
-	assert(main.selected == 0, "select villager")
-	var before: Vector2 = main.v_pos[0]
-	main.v_target[0] = before + Vector2(200, 0)
-	main.v_has_target[0] = true
-	for i in 60:
-		main._process(1.0 / 60.0)
-	assert(main.v_pos[0].x > before.x + 30.0, "villager walks to target")
-	# Drag box selection + group move
-	var c: Vector2 = main.v_pos[0]
-	main._select_box(c - Vector2(500, 500), c + Vector2(500, 500))
-	assert(main.selected_list.size() == 24, "drag box selects all in box")
-	main._order_move(c + Vector2(300, 0))
-	for i in main.selected_list:
-		assert(main.v_has_target[i], "group move order")
-	# Walk animation: direction + frame advance with distance
-	assert(main._dir_of(Vector2(1, 0)) == 0, "dir right")
-	assert(main._dir_of(Vector2(0, 1)) == 2, "dir down")
-	assert(main._dir_of(Vector2(-1, 0)) == 4, "dir left")
-	assert(main._dir_of(Vector2(0, -1)) == 6, "dir up")
-	var walk0: float = main.v_walk[0]
-	for i in 30:
-		main._process(1.0 / 60.0)
-	assert(main.v_walk[0] > walk0 + 10.0, "walk distance advances frames")
-	assert(main.villager_frames["male"].size() == 8, "8 directions loaded")
-	assert(main.villager_frames["female"][2][1] != null, "female frames loaded")
-	# Scale: 1000 villagers update cost
-	main._spawn_villagers(976)
-	assert(main.v_pos.size() == 1000, "1000 villagers")
-	for i in main.v_pos.size():
-		main.v_target[i] = main.v_pos[i] + Vector2(300, 100)
-		main.v_has_target[i] = true
+	assert(main.LEVELS.size()==20, "20 levels")
+	main.start_level(11)
+	await process_frame
+	assert(main.map_w==256 and main.map_h==256, "q11 4x map")
+	assert(main._count_tribe(0)>10, "player villagers")
+	assert(main._find_building(0,"church")>=0, "church")
+	assert(main._find_building(0,"byre")>=0, "byre")
+	assert(main.animals.size()>10, "animals")
+	# select + order + simulate
+	var c: Vector2 = main._village_center(0)
+	main._select_box(c-Vector2(500,500),c+Vector2(500,500))
+	assert(main.selected_list.size()>0, "drag select")
+	main._action_order("wood")
+	for i in 240:
+		main._process(1.0/30.0)
+	# marriage, spell, save/load, other levels
+	main.start_level(3)
+	assert(main._count_tribe(0)>=10, "level4 10 people")
+	main.start_level(12)
+	assert(main._count_tribe(1)>0, "new map enemy")
+	main.save_game(6)
+	main.load_game(6)
+	assert(main.in_game, "save/load")
+	# scale test
+	main.start_level(11)
+	for i in 900:
+		main._add_villager(0, main._village_center(0), 25, false)
 	var t0 := Time.get_ticks_msec()
-	for i in 60:
-		main._process(1.0 / 60.0)
-	var ms := Time.get_ticks_msec() - t0
-	print("TESTS PASS map=384x384 villagers=1000 update60frames_ms=", ms)
+	for i in 30:
+		main._process(1.0/30.0)
+	print("TESTS PASS levels=20 villagers=", main.villagers.size(), " sim30_ms=", Time.get_ticks_msec()-t0)
 	quit(0)

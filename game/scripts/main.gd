@@ -1,457 +1,2326 @@
 extends Node2D
-## Prehistoric Tribes — Stage 1 first playable slice.
-## Big scrolling map (384x384 tiles), original sprites from assets_local/
-## (gitignored, bring-your-own-JAR), villagers, select/move orders,
-## resource HUD, basic fog of war, minimap.
-## Villagers are plain data in arrays (no per-villager nodes) so hundreds
-## can update cheaply. All drawing is done in _draw() for visible tiles only.
+## Prehistoric Tribes — complete private rewrite for Zisan (personal fun/education).
+## Original graphics/logic feel from his JAR (assets_local/, gitignored, BYOG),
+## plus every change in docs/PLAN.md. English only, desktop mouse, single player.
+## Maps 4x in both dimensions, scrolling camera, no population limit.
 
-const MAP_W := 384
-const MAP_H := 384
-const TILE_W := 22  # original tile size 22x16 (proven, STAGE0.md)
+const TILE_W := 22
 const TILE_H := 16
-const TILE_ANCHOR := Vector2(22, 48)  # anchor inside exact tile PNGs
+const TILE_ANCHOR := Vector2(22, 48)
+const SCALE := 4
 
-# Terrain ids
-const T_GRASS := 0
-const T_FOREST := 1
-const T_WATER := 2
-const T_STONE := 3
-const T_SAND := 4
-
-const TERRAIN_COLORS := {
-	T_GRASS: Color(0.36, 0.55, 0.25),
-	T_FOREST: Color(0.16, 0.38, 0.18),
-	T_WATER: Color(0.15, 0.35, 0.65),
-	T_STONE: Color(0.45, 0.45, 0.48),
-	T_SAND: Color(0.76, 0.68, 0.45),
+const LEVELS := [
+	{"name":"outside","kind":"Campaign 1 - Tutorial","q":0},
+	{"name":"outside","kind":"Campaign 2 - First Kingdom","q":1},
+	{"name":"revenge","kind":"Campaign 3 - Revenge","q":2},
+	{"name":"escape","kind":"Campaign 4 - Capture and Defend","q":3},
+	{"name":"wastelands","kind":"Campaign 5 - Water Fight","q":4},
+	{"name":"a new home","kind":"Campaign 6 - Family","q":5},
+	{"name":"a new home","kind":"Campaign 7 - Big War","q":6},
+	{"name":"great lake","kind":"Campaign 8 - The End","q":7},
+	{"name":"desert pass","kind":"Custom - Desert","q":8},
+	{"name":"forest belt","kind":"Custom - Jungle","q":9},
+	{"name":"slaughter","kind":"Custom - Head-on War","q":10},
+	{"name":"plot of land","kind":"Custom - Peaceful Village","q":11},
+	{"name":"two kingdoms","kind":"New Map","q":-1,"theme":"kingdoms"},
+	{"name":"river delta","kind":"New Map","q":-1,"theme":"delta"},
+	{"name":"tiger forest","kind":"New Map","q":-1,"theme":"tiger"},
+	{"name":"cattle plains","kind":"New Map","q":-1,"theme":"cattle"},
+	{"name":"winter valley","kind":"New Map","q":-1,"theme":"winter"},
+	{"name":"island lake","kind":"New Map","q":-1,"theme":"island"},
+	{"name":"old ruins","kind":"New Map","q":-1,"theme":"ruins"},
+	{"name":"three brothers","kind":"New Map","q":-1,"theme":"brothers"},
+]
+# Original 12 buildings (gym/range/PIA merged into training per plan) + new.
+# hp fixed: level 3 never drops below level 2 (original bug fixed).
+const BUILDINGS := {
+	"armoury":{"label":"Armoury","w":3,"h":2,"hp":[40,55,70],"cost":[10,5,0],"up":[20,10,0],"worker":3},
+	"training":{"label":"Training","w":5,"h":4,"hp":[70,100,110],"cost":[15,15,0],"up":[40,30,0],"worker":7},
+	"hut":{"label":"Hut (10)","w":4,"h":2,"hp":[25,40,90],"cost":[5,10,0],"up":[15,5,0],"worker":3},
+	"chief_hut":{"label":"Chief's Hut","w":4,"h":4,"hp":[120,130,140],"cost":[50,50,0],"up":[30,20,0],"worker":5},
+	"kitchen":{"label":"Kitchen","w":4,"h":3,"hp":[60,80,90],"cost":[10,20,0],"up":[30,20,0],"worker":5},
+	"store":{"label":"Store","w":3,"h":3,"hp":[50,70,90],"cost":[18,18,0],"up":[25,20,0],"worker":5},
+	"disco":{"label":"Disco","w":5,"h":4,"hp":[90,110,120],"cost":[10,25,0],"up":[30,25,0],"worker":6},
+	"sanctuary":{"label":"Sanctuary","w":3,"h":3,"hp":[50,60,90],"cost":[10,0,10],"up":[0,20,10],"worker":3},
+	"nursery":{"label":"Nursery","w":4,"h":4,"hp":[40,50,90],"cost":[10,5,0],"up":[20,10,0],"worker":3},
+	"tower":{"label":"Tower","w":1,"h":1,"hp":[50,70,90],"cost":[10,10,0],"up":[10,10,0],"worker":2},
+	"church":{"label":"Church","w":3,"h":4,"hp":[60,80,100],"cost":[20,15,0],"up":[25,20,0],"worker":3},
+	"shop":{"label":"Shop","w":3,"h":3,"hp":[50,70,90],"cost":[15,10,0],"up":[20,15,0],"worker":3},
+	"byre":{"label":"Byre","w":4,"h":3,"hp":[40,60,80],"cost":[15,5,0],"up":[20,10,0],"worker":3},
+	"low_chief":{"label":"Low Chief House","w":3,"h":3,"hp":[80,100,120],"cost":[30,25,0],"up":[25,20,0],"worker":4},
 }
+const BUILD_ORDER := ["hut","chief_hut","low_chief","store","kitchen","armoury",
+	"training","tower","disco","sanctuary","nursery","church","shop","byre"]
+const SETUP_TYPE := {0:"armoury",1:"training",2:"hut",3:"chief_hut",4:"kitchen",
+	5:"training",6:"store",7:"disco",8:"sanctuary",9:"training",10:"nursery",11:"tower"}
+const WEAPONS := {
+	"club":{"cost":[5,0,0],"dmg":3,"range":14},"stone":{"cost":[0,1,0],"dmg":2,"range":90},
+	"spear":{"cost":[5,2,0],"dmg":5,"range":60},"stone axe":{"cost":[4,4,0],"dmg":6,"range":14},
+	"bone mace":{"cost":[5,0,3],"dmg":7,"range":14},"tomahawk":{"cost":[4,0,4],"dmg":6,"range":70},
+	"bow":{"cost":[4,0,0],"dmg":5,"range":130},"shield":{"cost":[4,0,0],"dmg":1,"range":14},
+	"bone knife":{"cost":[0,0,2],"dmg":4,"range":14},"sling":{"cost":[1,1,0],"dmg":3,"range":110},
+	"torch":{"cost":[2,0,0],"dmg":3,"range":14},"bamboo spear":{"cost":[3,1,0],"dmg":5,"range":60},
+}
+const RECIPES := ["plain rice","meat-rice","fish-rice","jungle fruit"]
+const NAMES_M := ["Uurka","Mog","Boro","Kala","Rok","Joro","Goro","Tuku","Babu","Duma",
+	"Koro","Pako","Rudo","Tamo","Vek","Zoro","Hanu","Miro","Sago","Turo"]
+const NAMES_F := ["Tara","Nila","Sima","Pila","Mina","Rani","Chini","Luma","Kira","Sona",
+	"Mala","Rina","Tila","Vina","Zara","Hina","Mira","Sela","Tuna","Ruma"]
+const TASK_ICON := {"wood":"W","stone":"S","food":"F","fish":"f","hunt":"H","build":"B",
+	"repair":"R","cook":"C","eat":"e","sleep":"Z","disco":"D","marry":"<3","pray":"+",
+	"bury":"G","rice":"r","herd":"c","milk":"m","shop":"$","bath":"~","train":"T",
+	"scout":"o","guard":"!","heal":"h","spell":"*","medicine":"x","bridge":"=",
+	"fight":"X","flee":"!","craft":"A","trap":"v","story":"s","quarrel":"?","steal":"f",
+	"wedding":"<3","funeral":"G","slaughter":"k","restock":"f","idle":"","move":""}
 
-var terrain: PackedByteArray = PackedByteArray()
+var map_w := 384
+var map_h := 384
+var tile_id: PackedByteArray = PackedByteArray()
 var explored: PackedByteArray = PackedByteArray()
-var tile_tex: Dictionary = {}  # original tile id -> Texture2D (exact render)
-var tile_id: PackedByteArray = PackedByteArray()  # per-cell original tile id
-var villager_frames: Dictionary = {}  # kind -> [dir][frame], original pd0 anim table
-const VILLAGER_KINDS := ["male", "female", "elder", "child"]
-
-# Villager data (parallel arrays)
-var v_pos: Array[Vector2] = []
-var v_target: Array[Vector2] = []
-var v_has_target: Array[bool] = []
-var v_name: Array[String] = []
-var v_kind: Array[String] = []
-var v_dir: Array[int] = []  # 0=right,1=down-right,2=down,3=down-left,4=left,5=up-left,6=up,7=up-right
-var v_walk: Array[float] = []  # distance walked, drives 4-frame cycle
-var selected_list: Array[int] = []
-var selected: int = -1  # first selected, for HUD/tests
-
-var resources := {"food": 100, "wood": 80, "stone": 40, "bones": 10}
+var bridges := {}          # "x,y" -> true
+var nodes := {}            # "x,y" -> {type,amount,x,y} resource nodes
+var fields: Array = []     # rice fields {pos,stage,tribe}
+var graves: Array = []
+var traps: Array = []      # {pos,tribe,cage:bool,animal}
+var villagers: Array = []  # dictionaries
+var animals: Array = []
+var buildings: Array = []
+var stocks: Array = []     # per tribe dict
+var chief_id := [-1,-1,-1]
+var level_idx := 11
+var in_game := false
+var paused := false
+var game_speed := 1.0
+var difficulty := 0        # 0 easy 1 hard
+var sim_time := 0.0        # seconds; 60s = 1 year
+var fish_dead_until := -1.0
+var captured := false
+var waves_survived := 0
+var wave_active := false
+var game_over := ""
+var message := ""
+var message_until := 0.0
+var selected_list: Array = []
+var selected_building := -1
+var build_mode := ""
+var spell_mode := ""
+var save_slot := 1
+var settings := {"music":true,"music_vol":0.7,"sound":true,"sound_vol":0.7,
+	"speed":1.0,"difficulty":0,"fullscreen":false,"language":"English"}
+var rng := RandomNumberGenerator.new()
 var camera: Camera2D
+var tile_tex := {}
+var villager_frames := {}
+var building_tex := {}
+var icon_tex := {}
+var animal_tex := {}
+var new_tex := {}
+var ui_layer: CanvasLayer
 var hud_label: Label
 var info_label: Label
+var menu_panel: PanelContainer
+var build_panel: PanelContainer
 var minimap: TextureRect
-var dragging := false  # middle-mouse camera drag
+var music_player: AudioStreamPlayer
+var music_track := 0
+var timers := {"ai":0.0,"event":5.0,"spawn":8.0,"fog":0.0,"hud":0.0,"wave":90.0,"psych":7.0}
+var selecting := false
+var select_start := Vector2.ZERO
+var select_now := Vector2.ZERO
+var cam_dragging := false
 var drag_start := Vector2.ZERO
 var cam_start := Vector2.ZERO
-var selecting := false  # left-mouse drag box selection
-var select_start := Vector2.ZERO  # screen coords
-var select_now := Vector2.ZERO
-var rng := RandomNumberGenerator.new()
-var fog_timer := 0.0
-
-const NAMES := ["Uurka", "Mog", "Tara", "Boro", "Kala", "Nila", "Rok", "Sima",
-	"Joro", "Pila", "Goro", "Mina", "Tuku", "Rani", "Babu", "Chini"]
-
+var next_id := 1
 
 func _ready() -> void:
 	rng.seed = 2008
-	_generate_map()
-	_assign_tile_ids()
+	_load_settings()
 	_load_assets()
-	_spawn_villagers(24)
 	camera = Camera2D.new()
-	camera.position = Vector2(MAP_W * TILE_W, MAP_H * TILE_H) * 0.5
-	camera.zoom = Vector2(3, 3)  # integer zoom = pixel-perfect
+	camera.zoom = Vector2(3,3)
 	add_child(camera)
 	camera.make_current()
-	_build_hud()
-	_update_fog()
-	queue_redraw()
-	if "--screenshot" in OS.get_cmdline_user_args():
-		_select_box(camera.position - Vector2(160, 110),
-			camera.position + Vector2(160, 110))
-		_order_move(camera.position + Vector2(120, 40))
-		await get_tree().create_timer(1.2).timeout
-		var img := get_viewport().get_texture().get_image()
-		img.save_png("res://screenshot.png")
+	music_player = AudioStreamPlayer.new()
+	add_child(music_player)
+	music_player.finished.connect(_next_music)
+	_build_ui()
+	_show_main_menu()
+	_play_music()
+	var args := OS.get_cmdline_user_args()
+	if "--screenshot" in args:
+		start_level(11)
+		_showcase()
+		await get_tree().create_timer(2.0).timeout
+		get_viewport().get_texture().get_image().save_png("res://screenshot.png")
 		get_tree().quit()
+	elif "--autostart" in args:
+		start_level(11)
 
-
-func _generate_map() -> void:
-	terrain.resize(MAP_W * MAP_H)
-	explored.resize(MAP_W * MAP_H)
-	var noise := FastNoiseLite.new()
-	noise.seed = 42
-	noise.frequency = 0.012
-	var forest := FastNoiseLite.new()
-	forest.seed = 7
-	forest.frequency = 0.03
-	for y in MAP_H:
-		for x in MAP_W:
-			var n := noise.get_noise_2d(x, y)
-			var t := T_GRASS
-			if n < -0.42:
-				t = T_WATER
-			elif n < -0.34:
-				t = T_SAND
-			elif forest.get_noise_2d(x, y) > 0.28:
-				t = T_FOREST
-			elif n > 0.55:
-				t = T_STONE
-			terrain[y * MAP_W + x] = t
-	# Clearing in the middle for the starting village.
-	var c := Vector2i(MAP_W / 2, MAP_H / 2)
-	for y in range(c.y - 14, c.y + 15):
-		for x in range(c.x - 14, c.x + 15):
-			if terrain[y * MAP_W + x] == T_WATER:
-				terrain[y * MAP_W + x] = T_SAND
-			elif terrain[y * MAP_W + x] == T_FOREST and rng.randf() < 0.8:
-				terrain[y * MAP_W + x] = T_GRASS
-
-
-func _assign_tile_ids() -> void:
-	# Original tile ids with variation + edges (STAGE0.md mapping).
-	tile_id.resize(MAP_W * MAP_H)
-	for y in MAP_H:
-		for x in MAP_W:
-			var i := y * MAP_W + x
-			var h := (x * 73856093) ^ (y * 19349663)
-			var t: int = terrain[i]
-			var id := 0
-			match t:
-				T_GRASS:
-					id = absi(h) % 3
-					if absi(h >> 4) % 9 == 0:
-						id = 76 + absi(h >> 8) % 39  # pebbles/flowers decor
-					if _near(x, y, T_WATER):
-						id = 29 + absi(h >> 3) % 12  # shoreline
-					elif _near(x, y, T_SAND):
-						id = 9 + absi(h >> 3) % 16  # grass/dirt edge
-				T_SAND: id = 3 + absi(h) % 3
-				T_WATER: id = 6 + absi(h) % 3
-				T_FOREST: id = 183 + absi(h) % 49  # full trees
-				T_STONE: id = 63 + absi(h) % 13  # stone piles
-			tile_id[i] = id
-
-
-func _near(x: int, y: int, t: int) -> bool:
-	for d in [Vector2i(1,0), Vector2i(-1,0), Vector2i(0,1), Vector2i(0,-1)]:
-		var nx: int = x + d.x
-		var ny: int = y + d.y
-		if nx >= 0 and ny >= 0 and nx < MAP_W and ny < MAP_H \
-				and terrain[ny * MAP_W + nx] == t:
-			return true
-	return false
-
-
-func _load_assets() -> void:
-	# Exact original tiles + villager frames from assets_local/ (gitignored).
-	for id in 243:
-		var tex := _load_tex("res://assets_local/tiles_exact/tile_%03d.png" % id)
-		if tex:
-			tile_tex[id] = tex
-	for kind in VILLAGER_KINDS:
-		var dirs: Array = []
-		for d in 8:
-			var frames: Array = []
-			for f in 4:
-				frames.append(_load_tex(
-					"res://assets_local/villager2/%s_d%d_f%d.png" % [kind, d, f]))
-			dirs.append(frames)
-		villager_frames[kind] = dirs
-
-
-func _read_asset_mapping() -> Dictionary:
-	var path := "res://assets_local/mapping.json"
-	if FileAccess.file_exists(path):
-		var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
-		if parsed is Dictionary:
-			return parsed
-	return {}
-
-
+# ---------------------------------------------------------------- assets
 func _load_tex(path: String) -> Texture2D:
-	# ResourceLoader so textures work inside exported .exe pck too.
 	if path.is_empty() or not ResourceLoader.exists(path):
 		return null
 	return load(path) as Texture2D
 
+func _first_tex(paths: Array) -> Texture2D:
+	for p in paths:
+		var t := _load_tex(p)
+		if t: return t
+	return null
 
-func _spawn_villagers(count: int) -> void:
-	var c := Vector2(MAP_W * TILE_W, MAP_H * TILE_H) * 0.5
-	for i in count:
-		var p := c + Vector2(rng.randf_range(-110, 110), rng.randf_range(-80, 80))
-		v_pos.append(p)
-		v_target.append(p)
-		v_has_target.append(false)
-		v_name.append(NAMES[i % NAMES.size()] + " " + str(i / NAMES.size() + 1))
-		var kind := "female" if i % 2 == 1 else "male"
-		if i % 9 == 8: kind = "elder"
-		v_kind.append(kind)
-		v_dir.append(2)
-		v_walk.append(0.0)
+func _load_assets() -> void:
+	for id in 244:
+		var t := _load_tex("res://assets_local/tiles_exact/tile_%03d.png" % id)
+		if t: tile_tex[id] = t
+	for kind in ["male","female","elder","child"]:
+		var dirs: Array = []
+		for d in 8:
+			var frames: Array = []
+			for f in 4:
+				frames.append(_load_tex("res://assets_local/villager2/%s_d%d_f%d.png" % [kind,d,f]))
+			dirs.append(frames)
+		villager_frames[kind] = dirs
+	for bname in BUILDINGS.keys():
+		var src: String = "gym" if bname=="training" else bname
+		for lvl in [1,2,3]:
+			var t := _first_tex([
+				"res://assets_local/buildings/%s_l%d.png" % [src,lvl],
+				"res://assets_local/buildings/%s_%d.png" % [bname,lvl],
+				"res://assets_local/buildings/%s.png" % bname,
+				"res://assets_local/new/%s.png" % bname])
+			if t: building_tex[bname + str(lvl)] = t
+	var icon_map := {"wood":"task_cat13_tree","stone":"task_cat05_stone_pot",
+		"food":"task_cat07_basket","fish":"task_cat15_fish","hunt":"task_cat11_animal_head",
+		"build":"task_cat10_tent","repair":"task_cat08_axe","cook":"task_cat01_pot",
+		"eat":"task_bubble_food_meat","sleep":"task_bubble_sleep_zzz","disco":"task_bubble_happy",
+		"marry":"task_bubble_love_hearts","wedding":"task_bubble_love_hearts",
+		"heal":"task_bubble_heal_cross","fight":"task_bubble_weapon_club",
+		"guard":"task_cat16_eyes","scout":"task_cat16_eyes","train":"task_cat14_spear",
+		"craft":"task_cat08_axe","rice":"task_cat06_mushroom","herd":"task_cat11_animal_head"}
+	for task in TASK_ICON.keys():
+		var t := _first_tex(["res://assets_local/icons/%s.png" % icon_map.get(task,""),
+			"res://assets_local/icons/task_%s.png" % task,
+			"res://assets_local/icons/%s.png" % task])
+		if t: icon_tex[task] = t
+	for a in ["deer","boar","saber","tiger","small","cow","buffalo","goat"]:
+		var t := _first_tex(["res://assets_local/animals/%s.png" % a,
+			"res://assets_local/animals/%s_idle_a_d0_f0.png" % a,
+			"res://assets_local/animals/saber_idle_a_d0_f0.png" if a=="tiger" else "",
+			"res://assets_local/new/%s.png" % a])
+		if t: animal_tex[a] = t
+	for n in ["church","shop","byre","rice_field","rice_ripe","bridge","grave",
+			"cage","trap_pit","training","long_hut","drum","torch","bow","shield"]:
+		var t := _load_tex("res://assets_local/new/%s.png" % n)
+		if t: new_tex[n] = t
 
+func _play_music() -> void:
+	if not settings["music"]:
+		music_player.stop()
+		return
+	for i in range(5):
+		var idx := (music_track + i) % 5 + 1
+		var stream = _load_tex_stream("res://assets_local/music/track%d.wav" % idx)
+		if stream:
+			music_track = idx - 1
+			music_player.stream = stream
+			music_player.volume_db = linear_to_db(maxf(0.01, settings["music_vol"]))
+			music_player.play()
+			return
 
-func _build_hud() -> void:
-	var layer := CanvasLayer.new()
-	add_child(layer)
+func _load_tex_stream(path: String):
+	if ResourceLoader.exists(path):
+		return load(path)
+	return null
+
+func _next_music() -> void:
+	music_track = (music_track + 1) % 5
+	_play_music()
+
+# ---------------------------------------------------------------- settings
+func _load_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load("user://settings.cfg") == OK:
+		for k in settings.keys():
+			settings[k] = cfg.get_value("settings", k, settings[k])
+	game_speed = settings["speed"]
+	difficulty = settings["difficulty"]
+	if settings["fullscreen"]:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+func _save_settings() -> void:
+	settings["speed"] = game_speed
+	settings["difficulty"] = difficulty
+	var cfg := ConfigFile.new()
+	for k in settings.keys():
+		cfg.set_value("settings", k, settings[k])
+	cfg.save("user://settings.cfg")
+
+# ---------------------------------------------------------------- UI / menus
+func _btn(parent: Control, text: String, fn: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.pressed.connect(fn)
+	parent.add_child(b)
+	return b
+
+func _build_ui() -> void:
+	ui_layer = CanvasLayer.new()
+	add_child(ui_layer)
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	layer.add_child(panel)
+	ui_layer.add_child(panel)
 	hud_label = Label.new()
-	hud_label.add_theme_font_size_override("font_size", 20)
+	hud_label.add_theme_font_size_override("font_size", 18)
 	panel.add_child(hud_label)
 	info_label = Label.new()
-	info_label.position = Vector2(12, 44)
-	info_label.add_theme_font_size_override("font_size", 16)
-	layer.add_child(info_label)
+	info_label.position = Vector2(12, 40)
+	info_label.add_theme_font_size_override("font_size", 15)
+	info_label.add_theme_color_override("font_shadow_color", Color.BLACK)
+	info_label.add_theme_constant_override("shadow_offset_x", 1)
+	info_label.add_theme_constant_override("shadow_offset_y", 1)
+	ui_layer.add_child(info_label)
 	minimap = TextureRect.new()
-	minimap.custom_minimum_size = Vector2(192, 192)
+	minimap.custom_minimum_size = Vector2(176,176)
 	minimap.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	minimap.position = Vector2(-204, -204)
+	minimap.position = Vector2(-188,-188)
 	minimap.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	minimap.stretch_mode = TextureRect.STRETCH_SCALE
-	layer.add_child(minimap)
-	_refresh_minimap()
+	ui_layer.add_child(minimap)
+	# Bottom action bar
+	var bar := HBoxContainer.new()
+	bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	ui_layer.add_child(bar)
+	_btn(bar, "Build", func(): build_panel.visible = not build_panel.visible)
+	_btn(bar, "Food", func(): _action_order("food"))
+	_btn(bar, "Wood", func(): _action_order("wood"))
+	_btn(bar, "Stone", func(): _action_order("stone"))
+	_btn(bar, "Rice", func(): _action_order("rice"))
+	_btn(bar, "Hunt", func(): _action_order("hunt"))
+	_btn(bar, "Train", func(): _action_order("train"))
+	_btn(bar, "Scout", func(): _action_order("scout"))
+	_btn(bar, "Guard", func(): _action_order("guard"))
+	_btn(bar, "Marry", func(): _action_order("marry"))
+	_btn(bar, "Pray", func(): _action_order("pray"))
+	_btn(bar, "Shop", func(): _action_order("shop"))
+	_btn(bar, "Disco", func(): _action_order("disco"))
+	_btn(bar, "Bath", func(): _action_order("bath"))
+	_btn(bar, "Spell", func(): _cycle_spell())
+	_btn(bar, "Pause", func(): _toggle_pause_menu())
+	# Build panel
+	build_panel = PanelContainer.new()
+	build_panel.position = Vector2(12, 150)
+	build_panel.visible = false
+	ui_layer.add_child(build_panel)
+	var bv := VBoxContainer.new()
+	build_panel.add_child(bv)
+	var bl := Label.new()
+	bl.text = "Build (click, then click land)"
+	bv.add_child(bl)
+	for bname in BUILD_ORDER:
+		var d: Dictionary = BUILDINGS[bname]
+		_btn(bv, "%s  %dw %ds %db" % [d["label"], d["cost"][0], d["cost"][1], d["cost"][2]],
+			func(): build_mode = bname; _say("Place: " + d["label"]))
+	_btn(bv, "Bridge (armoury worker)", func(): build_mode = "bridge"; _say("Click water for bridge"))
+	_btn(bv, "Tiger pit trap", func(): build_mode = "trap"; _say("Click jungle path for pit trap"))
+	_btn(bv, "Upgrade selected building", func(): _upgrade_selected())
+	_btn(bv, "Repair selected building", func(): _repair_selected())
+	_btn(bv, "Recipe: next", func(): _cycle_recipe())
+	_btn(bv, "Craft weapon: next", func(): _cycle_craft())
+	menu_panel = PanelContainer.new()
+	menu_panel.set_anchors_preset(Control.PRESET_CENTER)
+	ui_layer.add_child(menu_panel)
+
+func _menu_box(title: String) -> VBoxContainer:
+	for c in menu_panel.get_children():
+		c.queue_free()
+	menu_panel.visible = true
+	var v := VBoxContainer.new()
+	menu_panel.add_child(v)
+	var l := Label.new()
+	l.text = title
+	l.add_theme_font_size_override("font_size", 30)
+	v.add_child(l)
+	return v
+
+func _show_main_menu() -> void:
+	in_game = false
+	paused = false
+	var v := _menu_box("PREHISTORIC TRIBES")
+	_btn(v, "Campaign / Custom Game (all levels unlocked)", func(): _show_level_menu())
+	_btn(v, "Load Game", func(): _show_save_menu(false))
+	_btn(v, "Options / Settings", func(): _show_options())
+	_btn(v, "Help", func(): _show_help())
+	_btn(v, "About", func(): _show_about())
+	_btn(v, "Quit", func(): get_tree().quit())
 	_refresh_hud()
 
+func _show_level_menu() -> void:
+	var v := _menu_box("Choose Level")
+	var grid := GridContainer.new()
+	grid.columns = 2
+	v.add_child(grid)
+	for i in LEVELS.size():
+		var lv: Dictionary = LEVELS[i]
+		_btn(grid, "%d. %s — %s" % [i+1, lv["name"], lv["kind"]],
+			func(): start_level(i))
+	_btn(v, "Back", func(): _show_main_menu())
 
-func _refresh_hud() -> void:
-	hud_label.text = "  Food %d    Wood %d    Stone %d    Bones %d    Villagers %d" % [
-		resources["food"], resources["wood"], resources["stone"],
-		resources["bones"], v_pos.size()]
-	if selected_list.size() > 1:
-		info_label.text = "Selected: %d villagers — right-click to move together" % selected_list.size()
-	elif selected >= 0:
-		info_label.text = "Selected: %s — right-click to move" % v_name[selected]
+func _show_options() -> void:
+	var v := _menu_box("Options")
+	_btn(v, "Music: %s" % ("On" if settings["music"] else "Off"), func():
+		settings["music"] = not settings["music"]; _save_settings(); _play_music(); _show_options())
+	_btn(v, "Music volume: %d%%" % int(settings["music_vol"]*100), func():
+		settings["music_vol"] = fmod(settings["music_vol"] + 0.25, 1.01)
+		_save_settings(); _play_music(); _show_options())
+	_btn(v, "Sound: %s" % ("On" if settings["sound"] else "Off"), func():
+		settings["sound"] = not settings["sound"]; _save_settings(); _show_options())
+	_btn(v, "Sound volume: %d%%" % int(settings["sound_vol"]*100), func():
+		settings["sound_vol"] = fmod(settings["sound_vol"] + 0.25, 1.01)
+		_save_settings(); _show_options())
+	_btn(v, "Game speed: x%.1f" % game_speed, func():
+		game_speed = 0.5 if game_speed >= 4.0 else game_speed * 2.0
+		_save_settings(); _show_options())
+	_btn(v, "Difficulty: %s" % ("Hard" if difficulty else "Easy"), func():
+		difficulty = 1 - difficulty; _save_settings(); _show_options())
+	_btn(v, "Fullscreen: %s" % ("On" if settings["fullscreen"] else "Off"), func():
+		settings["fullscreen"] = not settings["fullscreen"]
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN
+			if settings["fullscreen"] else DisplayServer.WINDOW_MODE_WINDOWED)
+		_save_settings(); _show_options())
+	var ll := Label.new()
+	ll.text = "Language: English"
+	v.add_child(ll)
+	_btn(v, "Back", func(): _show_main_menu() if not in_game else _toggle_pause_menu())
+
+func _show_help() -> void:
+	var v := _menu_box("Help")
+	var l := Label.new()
+	l.text = "Left-click / drag box: select villagers.\nRight-click land, tree, stone, bush, water, animal or building: order.\nBuild button: choose a building, click land. Bridge and tiger trap there too.\nAction bar: gather, rice, hunt, train, scout, guard, marry, pray, shop, disco, bath, spell.\nWASD / screen edge / middle-drag: scroll. Wheel: zoom.\nSpace: pause menu. 1/2/3: speed. F5: save, F9: load. Esc: menu.\nKeep people fed, rested and happy. Chief nearby makes work faster."
+	v.add_child(l)
+	_btn(v, "Back", func(): _show_main_menu())
+
+func _show_about() -> void:
+	var v := _menu_box("About")
+	var l := Label.new()
+	l.text = "Prehistoric Tribes (2008) — private fan rewrite.\nFor Zisan's personal fun and education only.\nNot open source, not commercial. Original game (c) THQ Wireless / Gear Games."
+	v.add_child(l)
+	_btn(v, "Back", func(): _show_main_menu())
+
+func _show_save_menu(saving: bool) -> void:
+	var v := _menu_box("Save Game" if saving else "Load Game")
+	for slot in range(1, 7):
+		var exists := FileAccess.file_exists("user://save%d.json" % slot)
+		_btn(v, "Slot %d %s" % [slot, "(saved)" if exists else "(empty)"], func():
+			save_slot = slot
+			if saving: save_game(slot)
+			elif exists: load_game(slot)
+			menu_panel.visible = false
+			paused = false)
+	_btn(v, "Back", func(): _show_main_menu() if not in_game else _toggle_pause_menu())
+
+func _toggle_pause_menu() -> void:
+	if not in_game:
+		return
+	if menu_panel.visible and paused:
+		menu_panel.visible = false
+		paused = false
+		return
+	paused = true
+	var v := _menu_box("Paused")
+	_btn(v, "Resume", func(): menu_panel.visible = false; paused = false)
+	_btn(v, "Save Game", func(): _show_save_menu(true))
+	_btn(v, "Load Game", func(): _show_save_menu(false))
+	_btn(v, "Options / Settings", func(): _show_options())
+	_btn(v, "Help", func(): _show_help())
+	_btn(v, "Main Menu", func(): _show_main_menu())
+	_btn(v, "Quit", func(): get_tree().quit())
+
+func _say(t: String) -> void:
+	message = t
+	message_until = sim_time + 6.0
+	_refresh_hud()
+
+# ---------------------------------------------------------------- levels
+func start_level(idx: int) -> void:
+	level_idx = idx
+	menu_panel.visible = false
+	build_panel.visible = false
+	in_game = true
+	paused = false
+	sim_time = 18.0
+	game_over = ""
+	captured = false
+	waves_survived = 0
+	wave_active = false
+	fish_dead_until = -1.0
+	villagers.clear(); animals.clear(); buildings.clear()
+	fields.clear(); graves.clear(); traps.clear(); nodes.clear(); bridges.clear()
+	selected_list.clear(); selected_building = -1; build_mode = ""; spell_mode = ""
+	stocks = [_new_stock(), _new_stock(), _new_stock()]
+	chief_id = [-1,-1,-1]
+	var lv: Dictionary = LEVELS[idx]
+	if int(lv["q"]) >= 0 and _load_original_level(int(lv["q"])):
+		pass
 	else:
-		info_label.text = "Click or drag a box to select villagers, right-click to move. Edge / WASD to scroll, wheel to zoom."
+		_generate_themed_map(str(lv.get("theme","kingdoms")))
+	_finish_level_setup()
+	_update_fog()
+	_refresh_minimap()
+	_refresh_hud()
+	_say("%s — %s" % [lv["name"], lv["kind"]])
+	queue_redraw()
 
+func _new_stock() -> Dictionary:
+	return {"cooked":20,"food":60,"wood":120,"stone":80,"bones":20,"rice":20,
+		"fruit":20,"fish":10,"meat":10,"milk":0,"leather":0,"vines":0,"medicine":5,
+		"alcohol":0,"weapons":{"club":3,"spear":2}}
 
-func _refresh_minimap() -> void:
-	var img := Image.create(MAP_W, MAP_H, false, Image.FORMAT_RGB8)
-	for y in MAP_H:
-		for x in MAP_W:
-			var i := y * MAP_W + x
-			var col: Color = TERRAIN_COLORS[terrain[i]]
-			if explored[i] == 0:
-				col = Color(0.05, 0.05, 0.05)
-			img.set_pixel(x, y, col)
-	for p in v_pos:
-		var tx := clampi(int(p.x / TILE_W), 0, MAP_W - 1)
-		var ty := clampi(int(p.y / TILE_H), 0, MAP_H - 1)
-		img.set_pixel(tx, ty, Color.WHITE)
-	minimap.texture = ImageTexture.create_from_image(img)
+func _load_original_level(q: int) -> bool:
+	var path := "res://assets_local/levels/q%d.json" % q
+	if not FileAccess.file_exists(path):
+		return false
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not (data is Dictionary):
+		return false
+	var ow := int(data["width"]); var oh := int(data["height"])
+	map_w = ow * SCALE; map_h = oh * SCALE
+	tile_id.resize(map_w * map_h)
+	explored.resize(map_w * map_h)
+	explored.fill(0)
+	var tiles: Array = data["tiles"]
+	for y in oh:
+		for x in ow:
+			var id := int(tiles[y*ow+x])
+			for dy in SCALE:
+				for dx in SCALE:
+					var nid := id
+					if id <= 8:
+						nid = id + ((x*7+y*13+dx+dy*3) % 3)  # original load jitter
+					tile_id[(y*SCALE+dy)*map_w + x*SCALE+dx] = nid
+	var setup: Dictionary = data.get("setup", {})
+	# Player carryover levels q1/q6: give a starting village (original carries over).
+	var has_player := false
+	for e in setup.get("villagers", []):
+		if int(e["tribe"]) == 0: has_player = true
+	if not has_player:
+		_place_village(0, Vector2i(map_w/5, map_h/2), 12, true)
+	for e in setup.get("buildings", []):
+		var tribe := int(e["tribe"])
+		if q == 11 and tribe == 1: continue  # peaceful village per plan
+		_add_building(SETUP_TYPE.get(int(e["type"]), "hut"), tribe,
+			Vector2i(int(e["x"])*SCALE, int(e["y"])*SCALE), int(e.get("level",1)), true)
+	for e in setup.get("villagers", []):
+		var tribe := int(e["tribe"])
+		if q == 11 and tribe == 1: continue
+		_add_villager(tribe, _tile_center(int(e["x"])*SCALE+2, int(e["y"])*SCALE+2),
+			int(e.get("age",25)), bool(e.get("weapon_bit",false)))
+	for e in setup.get("animals", []):
+		_add_animal("tiger", _tile_center(int(e["x"])*SCALE, int(e["y"])*SCALE), -1)
+	if q == 3:
+		# Zisan design: 10 people, capture enemy land, defend 10 waves.
+		while _count_tribe(0) < 10:
+			_add_villager(0, _village_center(0) + Vector2(rng.randf_range(-60,60), rng.randf_range(-40,40)), 24, true)
+		_say("Capture the enemy land, then survive 10 waves!")
+	return true
 
+func _generate_themed_map(theme: String) -> void:
+	map_w = 320; map_h = 320
+	if theme in ["kingdoms","delta","brothers"]:
+		map_w = 384; map_h = 320
+	tile_id.resize(map_w*map_h)
+	explored.resize(map_w*map_h)
+	explored.fill(0)
+	var noise := FastNoiseLite.new(); noise.seed = hash(theme); noise.frequency = 0.014
+	var forest := FastNoiseLite.new(); forest.seed = hash(theme)+7; forest.frequency = 0.03
+	for y in map_h:
+		for x in map_w:
+			var n := noise.get_noise_2d(x,y)
+			var id := (x+y) % 3
+			if theme == "delta" and (abs(x-map_w/2) < 7 or abs(x-y) < 5 or abs(x+y-map_w) < 5):
+				id = 6 + (x+y)%3
+			elif theme == "kingdoms" and abs(x-map_w/2) < 8:
+				id = 6 + (x+y)%3
+			elif theme == "island" and Vector2(x-map_w/2,y-map_h/2).length() > map_w*0.34:
+				id = 6 + (x+y)%3
+			elif n < -0.45: id = 6 + (x+y)%3
+			elif n < -0.36: id = 3 + (x+y)%3
+			elif forest.get_noise_2d(x,y) > (0.05 if theme=="tiger" else 0.30):
+				id = 183 + absi(x*31+y*17) % 49
+			elif n > 0.58: id = 63 + absi(x+y) % 13
+			elif absi(x*73856093 ^ y*19349663) % 23 == 0: id = 95 + absi(x+y) % 20
+			tile_id[y*map_w+x] = id
+	# Resource nodes sprinkled like original spawn tiles.
+	for i in 260:
+		var x := rng.randi_range(4,map_w-5); var y := rng.randi_range(4,map_h-5)
+		if not _blocked_tile(x,y):
+			tile_id[y*map_w+x] = [175,176,175,176][i%4]
+	_place_village(0, Vector2i(map_w/6, map_h/2), 16, true)
+	if theme != "cattle":
+		_place_village(1, Vector2i(map_w*5/6, map_h/2), 16, true)
+	else:
+		_place_village(1, Vector2i(map_w*5/6, map_h/2), 14, true)
+	if theme == "brothers":
+		_place_village(2, Vector2i(map_w/2, map_h/6), 14, true)
+	if theme == "ruins":
+		for i in 8:
+			_add_building(["hut","store","kitchen","tower"][i%4], -1,
+				Vector2i(map_w/2+rng.randi_range(-30,30), map_h/2+rng.randi_range(-30,30)), 1, true)
 
-func _update_fog() -> void:
-	var radius := 18
-	for p in v_pos:
-		var cx := int(p.x / TILE_W)
-		var cy := int(p.y / TILE_H)
-		for y in range(maxi(0, cy - radius), mini(MAP_H, cy + radius + 1)):
-			for x in range(maxi(0, cx - radius), mini(MAP_W, cx + radius + 1)):
-				if Vector2(x - cx, y - cy).length() <= radius:
-					explored[y * MAP_W + x] = 1
+func _place_village(tribe: int, c: Vector2i, people: int, full: bool) -> void:
+	_clear_area(c, 26)
+	_add_building("chief_hut", tribe, c+Vector2i(-2,-2), 1, true)
+	_add_building("store", tribe, c+Vector2i(4,-2), 1, true)
+	_add_building("kitchen", tribe, c+Vector2i(-8,3), 1, true)
+	_add_building("hut", tribe, c+Vector2i(4,3), 1, true)
+	_add_building("hut", tribe, c+Vector2i(-8,-8), 1, true)
+	if full:
+		_add_building("armoury", tribe, c+Vector2i(9,3), 1, true)
+		_add_building("training", tribe, c+Vector2i(-14,3), 1, true)
+		_add_building("sanctuary", tribe, c+Vector2i(9,-8), 1, true)
+		_add_building("church", tribe, c+Vector2i(-14,-9), 1, true)
+		_add_building("shop", tribe, c+Vector2i(14,-2), 1, true)
+		_add_building("byre", tribe, c+Vector2i(14,5), 1, true)
+		_add_building("disco", tribe, c+Vector2i(-3,9), 1, true)
+		_add_building("nursery", tribe, c+Vector2i(5,9), 1, true)
+		_add_building("tower", tribe, c+Vector2i(18,0), 1, true)
+	for i in people:
+		_add_villager(tribe, _tile_center(c.x,c.y)+Vector2(rng.randf_range(-90,90),rng.randf_range(-60,60)),
+			rng.randi_range(14,45), i%4==0)
 
+func _clear_area(c: Vector2i, r: int) -> void:
+	for y in range(maxi(1,c.y-r), mini(map_h-1,c.y+r)):
+		for x in range(maxi(1,c.x-r), mini(map_w-1,c.x+r)):
+			if tile_id[y*map_w+x] >= 175 or _is_water(x,y):
+				tile_id[y*map_w+x] = (x+y)%3
 
+func _finish_level_setup() -> void:
+	_register_nodes()
+	# Every tribe gets same systems: church/shop/byre/sanctuary/kitchen if missing,
+	# livestock, rice fields, roles, chief + low-chief zamindari base.
+	for tribe in [0,1,2]:
+		if _count_tribe(tribe) == 0: continue
+		var c := _village_center(tribe)
+		for need in ["church","shop","byre","sanctuary","kitchen","store","armoury","training","disco","nursery"]:
+			if _find_building(tribe, need) < 0:
+				var off := Vector2i(rng.randi_range(-22,22), rng.randi_range(-18,18))
+				var t := _world_to_tile(c) + off
+				_clear_area(t, 5)
+				_add_building(need, tribe, t, 1, true)
+		# Zamindari: low chief house + huts + people, offset from main base.
+		if _find_building(tribe, "low_chief") < 0:
+			var lt := _world_to_tile(c) + Vector2i(34 if tribe==0 else -38, 26)
+			lt.x = clampi(lt.x, 4, map_w-8); lt.y = clampi(lt.y, 4, map_h-8)
+			_clear_area(lt, 14)
+			_add_building("low_chief", tribe, lt, 1, true)
+			_add_building("hut", tribe, lt+Vector2i(5,0), 1, true)
+			_add_building("store", tribe, lt+Vector2i(-5,2), 1, true)
+			for i in 6:
+				_add_villager(tribe, _tile_center(lt.x,lt.y)+Vector2(rng.randf_range(-50,50),rng.randf_range(-35,35)), rng.randi_range(16,40), i%3==0)
+		for kind in ["cow","cow","buffalo","goat","goat","goat"]:
+			_add_animal(kind, c+Vector2(rng.randf_range(-120,120), rng.randf_range(50,110)), tribe)
+		for i in 4:
+			fields.append({"pos":c+Vector2(-140+i*26, 90),"stage":rng.randf_range(0.2,0.9),"tribe":tribe,"cursed":false})
+		_assign_roles(tribe)
+	# Wild animals respawn homes in jungle.
+	for i in 26:
+		var p := _random_land()
+		_add_animal(["deer","boar","deer","boar","tiger"][i%5], p, -1)
+	camera.position = _village_center(0)
+	_clamp_camera()
+
+func _register_nodes() -> void:
+	nodes.clear()
+	for y in map_h:
+		for x in map_w:
+			var id: int = tile_id[y*map_w+x]
+			if id >= 175 and id <= 179:
+				var amounts := [20,20,20,15,25]
+				nodes["%d,%d"%[x,y]] = {"type":id-174,"amount":amounts[id-175],"x":x,"y":y}
+
+func _assign_roles(tribe: int) -> void:
+	var adults: Array = []
+	for v in villagers:
+		if v["tribe"]==tribe and v["age"]>=14: adults.append(v)
+	if adults.is_empty(): return
+	# Chief: oldest strong adult; chief child inherits later.
+	var chief: Dictionary = adults[0]
+	for v in adults:
+		if v["age"] > chief["age"]: chief = v
+	chief["role"] = "chief"; chief["chief_child"] = true
+	chief_id[tribe] = chief["id"]
+	var roles := ["cook","father","shaman","shaman_helper","herdsman","armourer","dj","guard","scout"]
+	for i in roles.size():
+		if i+1 < adults.size():
+			var v: Dictionary = adults[(i+1) % adults.size()]
+			if v["role"] == "villager":
+				v["role"] = roles[i]
+	# Low chief for zamindari.
+	for v in adults:
+		if v["role"]=="villager":
+			v["role"] = "low_chief"; break
+	# Marry some adults so families exist from start.
+	var males: Array = []; var females: Array = []
+	for v in adults:
+		if v["role"] in ["father"]: continue
+		(males if v["gender"]=="M" else females).append(v)
+	for i in mini(males.size(), females.size()):
+		if i % 2 == 0:
+			_marry(males[i], females[i], false)
+
+func _count_tribe(tribe: int) -> int:
+	var n := 0
+	for v in villagers:
+		if v["tribe"]==tribe and v["alive"]: n += 1
+	return n
+
+func _village_center(tribe: int) -> Vector2:
+	var bi := _find_building(tribe, "chief_hut")
+	if bi >= 0: return buildings[bi]["pos"]
+	for v in villagers:
+		if v["tribe"]==tribe: return v["pos"]
+	return Vector2(map_w*TILE_W/2.0, map_h*TILE_H/2.0)
+
+func _find_building(tribe: int, bname: String) -> int:
+	for i in buildings.size():
+		if buildings[i]["tribe"]==tribe and buildings[i]["type"]==bname and buildings[i]["hp"]>0:
+			return i
+	return -1
+
+func _tile_center(x: int, y: int) -> Vector2:
+	return Vector2(x*TILE_W+TILE_W/2.0, y*TILE_H+TILE_H/2.0)
+
+func _world_to_tile(p: Vector2) -> Vector2i:
+	return Vector2i(clampi(int(p.x/TILE_W),0,map_w-1), clampi(int(p.y/TILE_H),0,map_h-1))
+
+func _random_land() -> Vector2:
+	for i in 60:
+		var x := rng.randi_range(3,map_w-4); var y := rng.randi_range(3,map_h-4)
+		if not _blocked_tile(x,y): return _tile_center(x,y)
+	return _tile_center(map_w/2, map_h/2)
+
+func _is_water(x: int, y: int) -> bool:
+	if x<0 or y<0 or x>=map_w or y>=map_h: return true
+	var id: int = tile_id[y*map_w+x]
+	return (id>=6 and id<=8) or (id>=29 and id<=40) or (id>=166 and id<=172)
+
+func _blocked_tile(x: int, y: int) -> bool:
+	if x<=0 or y<=0 or x>=map_w-1 or y>=map_h-1: return true
+	if bridges.has("%d,%d"%[x,y]): return false
+	var id: int = tile_id[y*map_w+x]
+	if id>=175 and id<=179: return false
+	if id>=180 and id<=231: return true
+	return (id>=6 and id<=8) or (id>=29 and id<=75) or (id>=115 and id<=127) \
+		or (id>=135 and id<=176) or (id>=183 and id<=215)
+
+func _add_building(bname: String, tribe: int, tile: Vector2i, lvl: int, done: bool) -> int:
+	var d: Dictionary = BUILDINGS[bname]
+	tile.x = clampi(tile.x, 1, map_w-int(d["w"])-1)
+	tile.y = clampi(tile.y, 1, map_h-int(d["h"])-1)
+	var hp: float = d["hp"][clampi(lvl,1,3)-1]
+	buildings.append({"id":next_id,"type":bname,"tribe":tribe,"tile":tile,
+		"pos":_tile_center(tile.x+int(d["w"])/2, tile.y+int(d["h"])/2),
+		"level":lvl,"hp":hp if done else hp*0.15,"max_hp":hp,"built":done,
+		"progress":1.0 if done else 0.0,"recipe":0,"craft":"spear","fire":0.0,"base":0})
+	next_id += 1
+	return buildings.size()-1
+
+func _add_villager(tribe: int, pos: Vector2, age: int, armed: bool) -> Dictionary:
+	var gender := "M" if rng.randf()<0.5 else "F"
+	var v := {"id":next_id,"tribe":tribe,"pos":pos,"target":pos,"task":"idle",
+		"state":"idle","timer":0.0,"name":(NAMES_M if gender=="M" else NAMES_F)[rng.randi()%20],
+		"gender":gender,"age":float(age),"skin":"white" if rng.randf()<0.5 else "black",
+		"hp":60.0+age,"max_hp":60.0+age,"mood":75.0,"hunger":80.0,"tired":80.0,
+		"role":"villager","weapon":"spear" if armed else "","shield":false,
+		"skill":rng.randi_range(1,4),"cargo":"","cargo_n":0,"spouse":-1,"spouses":[],
+		"family":rng.randi_range(1,8),"disease":"","disease_t":0.0,"pregnant":0.0,
+		"dir":2,"walk":0.0,"alive":true,"chief_child":false,"friend":-1,"pride":0.0,
+		"target_id":-1,"target_pos":pos,"repeat":"","home":pos,"cooldown":0.0}
+	next_id += 1
+	villagers.append(v)
+	return v
+
+func _add_animal(kind: String, pos: Vector2, tribe: int) -> Dictionary:
+	var stats := {"deer":[30,2],"boar":[30,3],"tiger":[50,5],"saber":[50,5],
+		"cow":[40,0],"buffalo":[55,0],"goat":[20,0],"small":[20,0]}
+	var s: Array = stats.get(kind,[30,0])
+	var a := {"id":next_id,"kind":kind,"pos":pos,"target":pos,"tribe":tribe,
+		"hp":float(s[0]),"dmg":float(s[1]),"age":rng.randf_range(2,8),"timer":rng.randf_range(1,4),
+		"dir":2,"walk":0.0,"alive":true,"caged":false,"milk":1.0,"home":pos}
+	next_id += 1
+	animals.append(a)
+	return a
+
+func _marry(a: Dictionary, b: Dictionary, ceremony: bool) -> void:
+	if a["id"] in b["spouses"]: return
+	a["spouses"].append(b["id"]); b["spouses"].append(a["id"])
+	a["spouse"] = b["id"]; b["spouse"] = a["id"]
+	a["family"] = b["family"]
+	if ceremony:
+		var church := _find_building(a["tribe"], "church")
+		var p: Vector2 = buildings[church]["pos"] if church>=0 else a["pos"]
+		_set_task(a,"wedding",p); _set_task(b,"wedding",p)
+		for v in villagers:
+			if v["tribe"]==a["tribe"] and v["alive"] and (v["family"]==a["family"] or v["task"]=="idle"):
+				_set_task(v,"wedding",p+Vector2(rng.randf_range(-50,50),rng.randf_range(-30,30)))
+		if a["tribe"]==0: _say("%s married %s" % [a["name"],b["name"]])
+
+# ---------------------------------------------------------------- orders
+func _set_task(v: Dictionary, task: String, pos: Vector2, target_id: int = -1) -> void:
+	if not v["alive"]: return
+	if v["mood"] < 10.0 and task not in ["eat","sleep","disco","idle"]:
+		if v["tribe"]==0: _say(v["name"] + " refuses: mood too low")
+		return
+	v["task"] = task
+	v["target_pos"] = pos
+	v["target"] = pos
+	v["target_id"] = target_id
+	v["state"] = "go"
+	v["timer"] = 0.0
+
+func _selected_villagers() -> Array:
+	var out: Array = []
+	for id in selected_list:
+		var v := _villager_by_id(id)
+		if not v.is_empty() and v["tribe"]==0: out.append(v)
+	return out
+
+func _villager_by_id(id: int) -> Dictionary:
+	for v in villagers:
+		if v["id"]==id: return v
+	return {}
+
+func _building_by_id(id: int) -> Dictionary:
+	for b in buildings:
+		if b["id"]==id: return b
+	return {}
+
+func _animal_by_id(id: int) -> Dictionary:
+	for a in animals:
+		if a["id"]==id: return a
+	return {}
+
+func _nearest_building(tribe: int, bname: String, pos: Vector2) -> Dictionary:
+	var best := {}; var bd := 1e18
+	for b in buildings:
+		if b["tribe"]==tribe and b["type"]==bname and b["built"] and b["hp"]>0:
+			var d: float = pos.distance_squared_to(b["pos"])
+			if d<bd: bd=d; best=b
+	return best
+
+func _action_order(action: String) -> void:
+	var sel := _selected_villagers()
+	if sel.is_empty():
+		_say("Select villagers first")
+		return
+	for v in sel:
+		match action:
+			"food","wood","stone":
+				var p := _find_resource(v["pos"], action)
+				_set_task(v, action, p)
+				v["repeat"] = action
+			"rice":
+				v["role"] = "farmer"
+				_set_task(v,"rice",_nearest_field(v))
+				v["repeat"] = "rice"
+			"hunt":
+				var a := _nearest_animal(v["pos"], -1)
+				if not a.is_empty(): _set_task(v,"hunt",a["pos"],a["id"])
+			"train":
+				var b := _nearest_building(0,"training",v["pos"])
+				if not b.is_empty(): _set_task(v,"train",b["pos"],b["id"])
+			"scout":
+				v["role"]="scout"; _set_task(v,"scout",_village_center(0))
+			"guard":
+				v["role"]="guard"; _set_task(v,"guard",v["pos"])
+			"marry":
+				_try_marry(v)
+			"pray":
+				var b := _nearest_building(0,"church",v["pos"])
+				if not b.is_empty(): _set_task(v,"pray",b["pos"],b["id"])
+			"shop":
+				var b := _nearest_building(0,"shop",v["pos"])
+				if not b.is_empty(): _set_task(v,"shop",b["pos"],b["id"])
+			"disco":
+				var b := _nearest_building(0,"disco",v["pos"])
+				if not b.is_empty(): _set_task(v,"disco",b["pos"],b["id"])
+			"bath":
+				_set_task(v,"bath",_nearest_water(v["pos"]))
+	_refresh_hud()
+
+func _try_marry(v: Dictionary) -> bool:
+	if v["age"] < 14 or v["role"]=="father": return false
+	if v["gender"]=="M" and v["spouses"].size()>=3: return false
+	if v["gender"]=="F" and v["spouses"].size()>=1: return false
+	var best := {}; var bd := 1e18
+	for o in villagers:
+		if o["tribe"]!=v["tribe"] or not o["alive"] or o["id"]==v["id"]: continue
+		if o["gender"]==v["gender"] or o["age"]<14 or o["role"]=="father": continue
+		if o["gender"]=="F" and o["spouses"].size()>=1: continue
+		if o["gender"]=="M" and o["spouses"].size()>=3: continue
+		var d: float = v["pos"].distance_squared_to(o["pos"])
+		if d<bd: bd=d; best=o
+	if best.is_empty(): return false
+	_marry(v,best,true)
+	return true
+
+func _find_resource(pos: Vector2, kind: String) -> Vector2:
+	var t := _world_to_tile(pos)
+	var best := pos; var bd := 1e18
+	for y in range(maxi(1,t.y-90), mini(map_h-1,t.y+90)):
+		for x in range(maxi(1,t.x-90), mini(map_w-1,t.x+90)):
+			var id: int = tile_id[y*map_w+x]
+			var ok := false
+			if kind=="wood": ok = id>=180 and id<=231
+			elif kind=="stone": ok = (id>=63 and id<=75) or (id>=115 and id<=127)
+			elif kind=="food": ok = id==175 or id==176
+			if ok:
+				var p := _tile_center(x,y)
+				var d := pos.distance_squared_to(p)
+				if d<bd: bd=d; best=p
+	return best
+
+func _nearest_water(pos: Vector2) -> Vector2:
+	var t := _world_to_tile(pos); var best := pos; var bd := 1e18
+	for y in range(maxi(1,t.y-70), mini(map_h-1,t.y+70)):
+		for x in range(maxi(1,t.x-70), mini(map_w-1,t.x+70)):
+			if _is_water(x,y):
+				var p := _tile_center(x,y); var d := pos.distance_squared_to(p)
+				if d<bd: bd=d; best=p
+	return best
+
+func _nearest_animal(pos: Vector2, tribe: int) -> Dictionary:
+	var best := {}; var bd := 1e18
+	for a in animals:
+		if a["alive"] and not a["caged"] and a["tribe"]==tribe:
+			var d: float = pos.distance_squared_to(a["pos"])
+			if d<bd: bd=d; best=a
+	return best
+
+func _nearest_field(v: Dictionary) -> Vector2:
+	var best: Vector2 = v["pos"]; var bd := 1e18
+	for f in fields:
+		if f["tribe"]==v["tribe"]:
+			var d: float = v["pos"].distance_squared_to(f["pos"])
+			if d<bd: bd=d; best=f["pos"]
+	return best
+
+func _cycle_spell() -> void:
+	var spells := ["fire","crop curse","baby magic","tree disease","heal","defence","love potion","disease"]
+	var i := spells.find(spell_mode)
+	spell_mode = spells[(i+1)%spells.size()]
+	_say("Shaman spell: " + spell_mode + " — right-click target")
+
+func _cycle_recipe() -> void:
+	var b := _selected_building_dict()
+	if b.is_empty() or b["type"]!="kitchen":
+		_say("Select a kitchen first"); return
+	b["recipe"] = (int(b["recipe"])+1)%RECIPES.size()
+	_say("Recipe: " + RECIPES[b["recipe"]])
+
+func _cycle_craft() -> void:
+	var b := _selected_building_dict()
+	if b.is_empty() or b["type"]!="armoury":
+		_say("Select an armoury first"); return
+	var keys := WEAPONS.keys()
+	b["craft"] = keys[(keys.find(b["craft"])+1)%keys.size()]
+	_say("Craft: " + str(b["craft"]))
+
+func _selected_building_dict() -> Dictionary:
+	if selected_building>=0 and selected_building<buildings.size():
+		return buildings[selected_building]
+	return {}
+
+func _upgrade_selected() -> void:
+	var b := _selected_building_dict()
+	if b.is_empty() or b["tribe"]!=0: _say("Select your building"); return
+	if int(b["level"])>=3: _say("Already level 3"); return
+	var cost: Array = BUILDINGS[b["type"]]["up"]
+	if not _pay(0,cost): _say("Not enough wood/stone/bones"); return
+	b["level"] = int(b["level"])+1
+	b["max_hp"] = BUILDINGS[b["type"]]["hp"][int(b["level"])-1]
+	b["hp"] = b["max_hp"]
+	_say("Upgraded to level %d" % b["level"])
+
+func _repair_selected() -> void:
+	var b := _selected_building_dict()
+	if b.is_empty(): return
+	for v in _selected_villagers():
+		_set_task(v,"repair",b["pos"],b["id"])
+
+func _pay(tribe: int, cost: Array) -> bool:
+	var s: Dictionary = stocks[tribe]
+	if s["wood"]<cost[0] or s["stone"]<cost[1] or s["bones"]<cost[2]: return false
+	s["wood"]-=cost[0]; s["stone"]-=cost[1]; s["bones"]-=cost[2]
+	return true
+
+func _order_at(world: Vector2) -> void:
+	var sel := _selected_villagers()
+	if sel.is_empty(): return
+	# Spell target first.
+	if spell_mode != "":
+		_cast_spell(0, spell_mode, world)
+		spell_mode = ""
+		return
+	# Enemy villager / animal / building / resource tile / move.
+	var enemy := {}
+	for v in villagers:
+		if v["alive"] and v["tribe"]!=0 and v["pos"].distance_to(world)<18: enemy=v
+	var animal := {}
+	for a in animals:
+		if a["alive"] and a["pos"].distance_to(world)<20: animal=a
+	var bidx := _building_at(world)
+	var t := _world_to_tile(world)
+	var id: int = tile_id[t.y*map_w+t.x]
+	for k in sel.size():
+		var v: Dictionary = sel[k]
+		var off := Vector2((k%5)-2,(k/5)-1)*Vector2(14,10)
+		if not enemy.is_empty():
+			_set_task(v,"fight",enemy["pos"],enemy["id"])
+		elif not animal.is_empty():
+			if animal["tribe"]==0 and animal["kind"] in ["cow","buffalo","goat"]:
+				_set_task(v,"slaughter",animal["pos"],animal["id"])
+			else:
+				_set_task(v,"hunt",animal["pos"],animal["id"])
+		elif bidx>=0:
+			var b: Dictionary = buildings[bidx]
+			if b["tribe"]!=0 and b["tribe"]>=0:
+				_set_task(v,"fight",b["pos"],b["id"])
+			elif not b["built"]:
+				_set_task(v,"build",b["pos"],b["id"])
+			elif b["hp"]<b["max_hp"]*0.9:
+				_set_task(v,"repair",b["pos"],b["id"])
+			else:
+				_assign_worker(v,b)
+		elif id>=180 and id<=231:
+			_set_task(v,"wood",world); v["repeat"]="wood"
+		elif (id>=63 and id<=75) or (id>=115 and id<=127):
+			_set_task(v,"stone",world); v["repeat"]="stone"
+		elif id==175 or id==176:
+			_set_task(v,"food",world); v["repeat"]="food"
+		elif _is_water(t.x,t.y):
+			_set_task(v,"fish",world); v["repeat"]="fish"
+		else:
+			_set_task(v,"move",world+off); v["repeat"]=""
+
+func _assign_worker(v: Dictionary, b: Dictionary) -> void:
+	match b["type"]:
+		"kitchen": v["role"]="cook"; _set_task(v,"cook",b["pos"],b["id"])
+		"church": v["role"]="father"; _set_task(v,"pray",b["pos"],b["id"])
+		"sanctuary": v["role"]="shaman"; _set_task(v,"heal",b["pos"],b["id"])
+		"armoury": v["role"]="armourer"; _set_task(v,"craft",b["pos"],b["id"])
+		"disco": v["role"]="dj"; _set_task(v,"disco",b["pos"],b["id"])
+		"byre": v["role"]="herdsman"; _set_task(v,"herd",b["pos"],b["id"])
+		"training": _set_task(v,"train",b["pos"],b["id"])
+		"tower": v["role"]="guard"; _set_task(v,"guard",b["pos"],b["id"])
+		"shop": _set_task(v,"shop",b["pos"],b["id"])
+		_: _set_task(v,"move",b["pos"])
+
+func _building_at(world: Vector2) -> int:
+	for i in buildings.size():
+		var b: Dictionary = buildings[i]
+		var d: Dictionary = BUILDINGS[b["type"]]
+		var r := Rect2(b["tile"].x*TILE_W, b["tile"].y*TILE_H, d["w"]*TILE_W, d["h"]*TILE_H)
+		if r.has_point(world): return i
+	return -1
+
+func _cast_spell(tribe: int, spell: String, world: Vector2) -> void:
+	var s: Dictionary = stocks[tribe]
+	if s["medicine"]<1:
+		if tribe==0: _say("No jungle medicine")
+		return
+	s["medicine"] -= 1
+	var shaman := {}
+	for v in villagers:
+		if v["tribe"]==tribe and v["role"]=="shaman" and v["alive"]: shaman=v
+	if not shaman.is_empty():
+		_set_task(shaman,"spell",shaman["pos"])
+	match spell:
+		"fire":
+			var bi := _building_at(world)
+			if bi>=0: buildings[bi]["fire"]=8.0
+			for f in fields:
+				if f["pos"].distance_to(world)<60: f["stage"]=0.0
+		"crop curse":
+			for f in fields:
+				if f["pos"].distance_to(world)<90: f["cursed"]=true; f["stage"]=0.0
+		"baby magic":
+			for v in villagers:
+				if v["tribe"]==tribe and v["gender"]=="F" and v["spouses"].size()>0 and v["pregnant"]<=0:
+					v["pregnant"]=0.8; break
+		"tree disease":
+			for v in villagers:
+				if v["alive"] and v["tribe"]!=tribe and v["pos"].distance_to(world)<40:
+					v["disease"]="tree"; v["disease_t"]=0.0
+		"heal":
+			for v in villagers:
+				if v["tribe"]==tribe and v["pos"].distance_to(world)<80:
+					v["hp"]=minf(v["max_hp"],v["hp"]+25); v["disease"]=""
+		"defence":
+			for v in villagers:
+				if v["tribe"]==tribe: v["disease"]=""
+		"love potion":
+			for v in villagers:
+				if v["tribe"]==tribe and v["pos"].distance_to(world)<60:
+					v["mood"]=99; _try_marry(v)
+		"disease":
+			for v in villagers:
+				if v["alive"] and v["tribe"]!=tribe and v["pos"].distance_to(world)<70:
+					v["disease"]=["red","cholera"][rng.randi()%2]; v["disease_t"]=0.0
+	if tribe==0: _say("Spell cast: "+spell)
+
+# ---------------------------------------------------------------- simulation
 func _process(delta: float) -> void:
-	# Camera: edge pan + WASD/arrows
+	if not in_game:
+		queue_redraw()
+		return
+	_camera_process(delta)
+	if paused or game_over != "":
+		queue_redraw()
+		return
+	var dt := delta * game_speed
+	sim_time += dt
+	_update_villagers(dt)
+	_update_animals(dt)
+	_update_world(dt)
+	for k in timers.keys():
+		timers[k] -= dt
+	if timers["ai"]<=0: timers["ai"]=2.0; _enemy_ai()
+	if timers["event"]<=0: timers["event"]=6.0; _random_event()
+	if timers["psych"]<=0: timers["psych"]=5.0; _psychology()
+	if timers["spawn"]<=0: timers["spawn"]=10.0; _respawn_animals()
+	if timers["fog"]<=0: timers["fog"]=0.7; _update_fog(); _refresh_minimap()
+	if timers["hud"]<=0: timers["hud"]=0.4; _refresh_hud()
+	_check_win_lose()
+	queue_redraw()
+
+func _camera_process(delta: float) -> void:
 	var move := Vector2.ZERO
 	var vp := get_viewport_rect().size
 	var mouse := get_viewport().get_mouse_position()
-	if mouse.x < 12: move.x -= 1
-	if mouse.x > vp.x - 12: move.x += 1
-	if mouse.y < 12: move.y -= 1
-	if mouse.y > vp.y - 12: move.y += 1
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): move.x -= 1
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): move.x += 1
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): move.y -= 1
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): move.y += 1
-	if move != Vector2.ZERO:
-		camera.position += move.normalized() * 620.0 * delta / camera.zoom.x
+	if menu_panel.visible: mouse = vp*0.5
+	if mouse.x<12: move.x-=1
+	if mouse.x>vp.x-12: move.x+=1
+	if mouse.y<12: move.y-=1
+	if mouse.y>vp.y-12: move.y+=1
+	if Input.is_key_pressed(KEY_A): move.x-=1
+	if Input.is_key_pressed(KEY_D): move.x+=1
+	if Input.is_key_pressed(KEY_W): move.y-=1
+	if Input.is_key_pressed(KEY_S): move.y+=1
+	if move!=Vector2.ZERO:
+		camera.position += move.normalized()*650.0*delta/camera.zoom.x
 		_clamp_camera()
-		queue_redraw()
-	# Villagers walk to targets; idle ones wander a little (original habit).
-	var speed := 38.0  # native px/s, original pace
-	var moved := false
-	for i in v_pos.size():
-		if v_has_target[i]:
-			var to: Vector2 = v_target[i] - v_pos[i]
-			if to.length() < 4.0:
-				v_has_target[i] = false
-			else:
-				var step: Vector2 = to.normalized() * speed * delta
-				v_pos[i] += step
-				v_walk[i] += step.length()
-				v_dir[i] = _dir_of(to)
-				moved = true
-		elif rng.randf() < delta * 0.05:
-			v_target[i] = v_pos[i] + Vector2(rng.randf_range(-88, 88), rng.randf_range(-64, 64))
-			v_has_target[i] = true
-	if moved:
-		fog_timer -= delta
-		if fog_timer <= 0.0:
-			fog_timer = 0.5
-			_update_fog()
-		queue_redraw()
-
 
 func _clamp_camera() -> void:
-	camera.position.x = clampf(camera.position.x, 0, MAP_W * TILE_W)
-	camera.position.y = clampf(camera.position.y, 0, MAP_H * TILE_H)
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton:
-		var mb := event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
-			var z := clampf(roundf(camera.zoom.x) + 1.0, 1.0, 6.0)
-			camera.zoom = Vector2(z, z)
-			queue_redraw()
-		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
-			var z := clampf(roundf(camera.zoom.x) - 1.0, 1.0, 6.0)
-			camera.zoom = Vector2(z, z)
-			queue_redraw()
-		elif mb.button_index == MOUSE_BUTTON_MIDDLE:
-			dragging = mb.pressed
-			drag_start = mb.position
-			cam_start = camera.position
-		elif mb.button_index == MOUSE_BUTTON_LEFT:
-			if mb.pressed:
-				selecting = true
-				select_start = mb.position
-				select_now = mb.position
-			elif selecting:
-				selecting = false
-				if select_start.distance_to(mb.position) < 6.0:
-					_select_at(get_global_mouse_position())
-				else:
-					_select_box(_screen_to_world(select_start),
-						_screen_to_world(mb.position))
-				queue_redraw()
-		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed \
-				and not selected_list.is_empty():
-			_order_move(get_global_mouse_position())
-	elif event is InputEventMouseMotion:
-		var mm := event as InputEventMouseMotion
-		if dragging:
-			camera.position = cam_start - (mm.position - drag_start) / camera.zoom.x
-			_clamp_camera()
-			queue_redraw()
-		elif selecting:
-			select_now = mm.position
-			queue_redraw()
-
+	camera.position.x = clampf(camera.position.x,0,map_w*TILE_W)
+	camera.position.y = clampf(camera.position.y,0,map_h*TILE_H)
 
 func _dir_of(to: Vector2) -> int:
-	# 8 original directions, sector by angle (0=right, clockwise in screen space)
-	var sector := int(round(to.angle() / (PI / 4.0)))
-	return ((sector % 8) + 8) % 8
+	var sector := int(round(to.angle()/(PI/4.0)))
+	return ((sector%8)+8)%8
 
+func _move_towards(v: Dictionary, dest: Vector2, dt: float, speed: float = 42.0) -> bool:
+	var to: Vector2 = dest - v["pos"]
+	if to.length() < 7.0:
+		return true
+	var step: Vector2 = to.normalized()*speed*dt
+	var np: Vector2 = v["pos"] + step
+	var t := _world_to_tile(np)
+	if _blocked_tile(t.x,t.y) and not bridges.has("%d,%d"%[t.x,t.y]):
+		# slide along obstacle
+		var alt := Vector2(np.x, v["pos"].y)
+		var at := _world_to_tile(alt)
+		if not _blocked_tile(at.x,at.y): np = alt
+		else:
+			alt = Vector2(v["pos"].x, np.y); at = _world_to_tile(alt)
+			if not _blocked_tile(at.x,at.y): np = alt
+			else: np = v["pos"] + Vector2(-step.y, step.x)*0.7
+	v["dir"] = _dir_of(to)
+	v["walk"] += (np - v["pos"]).length()
+	v["pos"] = np
+	return v["pos"].distance_to(dest) < 9.0
 
+func _chief_near(v: Dictionary) -> bool:
+	var chief := _villager_by_id(chief_id[v["tribe"]])
+	return not chief.is_empty() and chief["pos"].distance_to(v["pos"]) < 4*TILE_W
+
+func _work_rate(v: Dictionary) -> float:
+	var r := 1.0 + float(v["skill"])*0.12
+	if _chief_near(v): r *= 1.5
+	if v["pride"]>0: r *= 1.15
+	return r
+
+func _update_villagers(dt: float) -> void:
+	var year_dt := dt/60.0
+	for v in villagers:
+		if not v["alive"]: continue
+		v["age"] += year_dt
+		v["hunger"] = maxf(0.0, v["hunger"]-dt*0.55)
+		v["tired"] = maxf(0.0, v["tired"]-dt*0.45)
+		v["mood"] = clampf(v["mood"]+dt*0.08,0,100)
+		v["cooldown"] = maxf(0.0, v["cooldown"]-dt)
+		if v["pride"]>0: v["pride"]-=dt
+		if v["hunger"]<=0 or v["tired"]<=0: v["hp"]-=dt*0.7
+		if v["age"]>85: v["hp"]-=dt*1.2
+		_update_disease(v,dt)
+		if v["pregnant"]>0:
+			v["pregnant"] -= year_dt
+			if v["pregnant"]<=0: _birth(v)
+		if v["hp"]<=0:
+			_kill(v,"")
+			continue
+		# Needs override idle/light work (original priority).
+		if v["task"] in ["idle","move","story","bath"] or v["hunger"]<12 or v["tired"]<12:
+			if v["tired"]<20 and v["task"]!="sleep":
+				var hut := _nearest_building(v["tribe"],"hut",v["pos"])
+				_set_task(v,"sleep",hut["pos"] if not hut.is_empty() else v["pos"])
+			elif v["hunger"]<20 and v["task"]!="eat":
+				var k := _nearest_building(v["tribe"],"kitchen",v["pos"])
+				_set_task(v,"eat",k["pos"] if not k.is_empty() else v["pos"])
+			elif v["mood"]<30 and v["task"]=="idle":
+				var d := _nearest_building(v["tribe"],"disco",v["pos"])
+				if not d.is_empty(): _set_task(v,"disco",d["pos"],d["id"])
+		_villager_task(v,dt)
+	# Remove long-dead after burial handled in _kill; keep list stable for ids.
+	villagers = villagers.filter(func(v): return v["alive"] or v.get("corpse",false))
+
+func _villager_task(v: Dictionary, dt: float) -> void:
+	var task: String = v["task"]
+	if task=="idle":
+		if rng.randf()<dt*0.10:
+			_idle_behaviour(v)
+		return
+	# Dynamic targets.
+	if task in ["fight","hunt","slaughter"]:
+		var tgt := _villager_by_id(v["target_id"]) if task=="fight" else _animal_by_id(v["target_id"])
+		var b := _building_by_id(v["target_id"])
+		if not tgt.is_empty() and tgt.get("alive",false):
+			v["target_pos"] = tgt["pos"]
+		elif task=="fight" and not b.is_empty() and b["hp"]>0:
+			v["target_pos"] = b["pos"]
+		else:
+			v["task"]="idle"; return
+	var dest: Vector2 = v["target_pos"]
+	var arrive_dist := 16.0
+	if task in ["fight","hunt","slaughter"]:
+		var w: Dictionary = WEAPONS.get(v["weapon"],{"range":14})
+		arrive_dist = maxf(16.0, float(w["range"])*0.8)
+	if v["state"]=="go":
+		if _move_towards(v,dest,dt) or v["pos"].distance_to(dest)<=arrive_dist:
+			v["state"]="work"; v["timer"]=0.0
+		return
+	# Working.
+	v["timer"] += dt*_work_rate(v)
+	var done := false
+	match task:
+		"move": done=true
+		"wood","stone","food","fish":
+			if v["timer"]>=2.2:
+				v["cargo"]=task; v["cargo_n"]=2+v["skill"]
+				if _chief_near(v): v["cargo_n"]=int(v["cargo_n"]*1.5)
+				_deplete_node(v,task)
+				_go_deposit(v)
+		"deposit":
+			var s: Dictionary = stocks[v["tribe"]]
+			match v["cargo"]:
+				"wood": s["wood"]+=v["cargo_n"]
+				"stone": s["stone"]+=v["cargo_n"]
+				"food": s["food"]+=v["cargo_n"]; s["fruit"]+=1
+				"fish": s["fish"]+=v["cargo_n"]; s["food"]+=v["cargo_n"]
+				"rice": s["rice"]+=v["cargo_n"]
+				"meat": s["meat"]+=v["cargo_n"]; s["food"]+=v["cargo_n"]
+				"bones": s["bones"]+=v["cargo_n"]
+				"milk": s["milk"]+=v["cargo_n"]; s["food"]+=v["cargo_n"]
+				"medicine": s["medicine"]+=v["cargo_n"]
+				"vines": s["vines"]+=v["cargo_n"]
+			v["cargo"]=""; v["cargo_n"]=0
+			if v["repeat"] in ["wood","stone","food","fish"]:
+				_set_task(v,v["repeat"],_find_resource(v["pos"],v["repeat"]) if v["repeat"]!="fish" else _nearest_water(v["pos"]))
+			elif v["repeat"]=="rice":
+				_set_task(v,"rice",_nearest_field(v))
+			else: done=true
+		"rice":
+			_rice_cycle(v,dt)
+		"build":
+			var b := _building_by_id(v["target_id"])
+			if b.is_empty() or b["built"]: done=true
+			else:
+				b["progress"] += dt*0.05*_work_rate(v)
+				if b["progress"]>=1.0:
+					b["built"]=true; b["hp"]=b["max_hp"]; done=true
+					if b["tribe"]==0: _say(BUILDINGS[b["type"]]["label"]+" built")
+		"repair":
+			var b := _building_by_id(v["target_id"])
+			if b.is_empty() or b["hp"]>=b["max_hp"]: done=true
+			else: b["hp"]=minf(b["max_hp"],b["hp"]+dt*4*_work_rate(v))
+		"bridge":
+			if v["timer"]>=4.0:
+				var t := _world_to_tile(v["target_pos"])
+				bridges["%d,%d"%[t.x,t.y]]=true; done=true
+				if v["tribe"]==0: _say("Bridge built")
+		"cook":
+			if v["timer"]>=3.0:
+				v["timer"]=0.0
+				_cook_once(v)
+		"eat":
+			if v["timer"]>=2.5:
+				var s: Dictionary = stocks[v["tribe"]]
+				if s["cooked"]>0: s["cooked"]-=1; v["hunger"]=95
+				elif s["food"]>0: s["food"]-=1; v["hunger"]=75
+				v["mood"]=clampf(v["mood"]+5,0,100); done=true
+		"sleep":
+			v["tired"]=minf(100,v["tired"]+dt*14)
+			v["mood"]=clampf(v["mood"]+dt*2,0,100)
+			if v["tired"]>=98: done=true
+		"disco":
+			v["mood"]=clampf(v["mood"]+dt*9,0,100)
+			if v["timer"]>=6.0: done=true
+		"shop":
+			v["mood"]=clampf(v["mood"]+dt*8,0,100)
+			if v["timer"]>=4.0:
+				var s: Dictionary = stocks[v["tribe"]]
+				if s["fruit"]>0: s["fruit"]-=1; s["alcohol"]+=1
+				done=true
+		"bath":
+			v["mood"]=clampf(v["mood"]+dt*6,0,100)
+			if v["timer"]>=4.0: done=true
+		"pray":
+			v["mood"]=clampf(v["mood"]+dt*7,0,100)
+			if rng.randf()<dt*0.05: v["disease"]=""
+			if v["timer"]>=5.0 and v["role"]!="father": done=true
+		"wedding","funeral":
+			v["mood"]=clampf(v["mood"]+dt*4,0,100)
+			if v["timer"]>=6.0: done=true
+		"bury":
+			if v["timer"]>=4.0:
+				graves.append({"pos":v["target_pos"],"name":str(v.get("bury_name",""))})
+				done=true
+		"train":
+			if v["timer"]>=4.0:
+				v["timer"]=0.0
+				v["skill"]=mini(10,v["skill"]+1)
+				v["max_hp"]+=4; v["hp"]+=4
+				if v["weapon"]=="":
+					_take_weapon(v)
+		"craft":
+			if v["timer"]>=5.0:
+				v["timer"]=0.0
+				var b := _building_by_id(v["target_id"])
+				var wname: String = b["craft"] if not b.is_empty() else "spear"
+				var cost: Array = WEAPONS[wname]["cost"]
+				if _pay(v["tribe"],cost):
+					var s: Dictionary = stocks[v["tribe"]]
+					s["weapons"][wname]=int(s["weapons"].get(wname,0))+1
+		"guard":
+			_guard_scan(v)
+			if v["timer"]>=8.0: v["timer"]=0.0; v["state"]="go"
+		"scout":
+			if v["timer"]>=1.0:
+				v["timer"]=0.0; v["state"]="go"
+				v["target_pos"]=_village_center(v["tribe"])+Vector2(rng.randf_range(-260,260),rng.randf_range(-180,180))
+			_guard_scan(v)
+		"herd":
+			_herd_cycle(v,dt)
+		"milk":
+			if v["timer"]>=2.5:
+				v["cargo"]="milk"; v["cargo_n"]=3; _go_deposit(v)
+		"heal":
+			_shaman_cycle(v,dt)
+		"medicine":
+			if v["timer"]>=3.0:
+				v["cargo"]="medicine"; v["cargo_n"]=2; _go_deposit(v)
+				v["repeat"]=""
+		"spell":
+			if v["timer"]>=2.0: done=true
+		"story":
+			if v["timer"]>=6.0: done=true
+		"quarrel":
+			if v["timer"]>=4.0:
+				v["mood"]=clampf(v["mood"]-8,0,100); done=true
+		"steal":
+			if v["timer"]>=2.0:
+				v["hunger"]=minf(100,v["hunger"]+25); done=true
+		"fight","hunt","slaughter":
+			_combat(v,dt)
+		_:
+			if v["timer"]>=3.0: done=true
+	if done:
+		v["task"]="idle"; v["state"]="idle"; v["timer"]=0.0
+
+func _go_deposit(v: Dictionary) -> void:
+	var store := _nearest_building(v["tribe"],"store",v["pos"])
+	var dest: Vector2 = store["pos"] if not store.is_empty() else _village_center(v["tribe"])
+	_set_task(v,"deposit",dest)
+
+func _deplete_node(v: Dictionary, task: String) -> void:
+	var t := _world_to_tile(v["pos"])
+	for dy in range(-2,3):
+		for dx in range(-2,3):
+			var key := "%d,%d"%[t.x+dx,t.y+dy]
+			if nodes.has(key):
+				nodes[key]["amount"] -= 1
+				if nodes[key]["amount"]<=0:
+					tile_id[(t.y+dy)*map_w+t.x+dx] = (t.x+t.y)%3
+					nodes.erase(key)
+				return
+	if task=="fish" and sim_time<fish_dead_until:
+		v["cargo_n"]=0
+		if v["tribe"]==0: _say("Fish are dead from cholera")
+
+func _rice_cycle(v: Dictionary, dt: float) -> void:
+	# Whole cycle himself: jungle seed -> plant -> wait ripe -> harvest -> deposit -> again.
+	var phase: String = v.get("rice_phase","seed")
+	if phase=="seed":
+		if v["timer"]>=3.0:
+			v["rice_phase"]="plant"; v["timer"]=0.0
+			_set_task(v,"rice",_nearest_field(v))
+	elif phase=="plant":
+		if v["timer"]>=3.0:
+			fields.append({"pos":v["pos"]+Vector2(20,0),"stage":0.05,"tribe":v["tribe"],"cursed":false})
+			v["rice_phase"]="wait"; v["timer"]=0.0
+	elif phase=="wait":
+		var f := _ripe_field(v)
+		if not f.is_empty():
+			v["rice_phase"]="harvest"
+			_set_task(v,"rice",f["pos"])
+		elif v["timer"]>8.0:
+			v["timer"]=0.0; v["state"]="go"
+			v["target_pos"]=v["pos"]+Vector2(rng.randf_range(-60,60),rng.randf_range(-40,40))
+	elif phase=="harvest":
+		if v["timer"]>=3.0:
+			var f := _ripe_field(v)
+			if not f.is_empty(): f["stage"]=0.05; f["cursed"]=false
+			v["cargo"]="rice"; v["cargo_n"]=6
+			v["rice_phase"]="seed"
+			_go_deposit(v)
+
+func _ripe_field(v: Dictionary) -> Dictionary:
+	for f in fields:
+		if f["tribe"]==v["tribe"] and f["stage"]>=1.0 and not f["cursed"]:
+			return f
+	return {}
+
+func _cook_once(v: Dictionary) -> void:
+	var b := _building_by_id(v["target_id"])
+	var recipe: int = int(b["recipe"]) if not b.is_empty() else 0
+	var s: Dictionary = stocks[v["tribe"]]
+	match recipe:
+		0:
+			if s["rice"]>0: s["rice"]-=1; s["cooked"]+=3
+		1:
+			if s["rice"]>0 and s["meat"]>0: s["rice"]-=1; s["meat"]-=1; s["cooked"]+=5
+		2:
+			if s["rice"]>0 and s["fish"]>0: s["rice"]-=1; s["fish"]-=1; s["cooked"]+=5
+		3:
+			if s["fruit"]>0: s["fruit"]-=1; s["cooked"]+=2
+	if s["milk"]>0: s["milk"]-=1; s["cooked"]+=1
+	if s["food"]>2: s["food"]-=2; s["cooked"]+=2
+
+func _take_weapon(v: Dictionary) -> void:
+	var s: Dictionary = stocks[v["tribe"]]
+	for wname in ["tomahawk","bow","spear","bone mace","stone axe","bamboo spear","club","sling","stone"]:
+		if int(s["weapons"].get(wname,0))>0:
+			s["weapons"][wname]-=1; v["weapon"]=wname; return
+	# Nursery graduate waits at store if none.
+	var store := _nearest_building(v["tribe"],"store",v["pos"])
+	if not store.is_empty(): _set_task(v,"move",store["pos"])
+
+func _guard_scan(v: Dictionary) -> void:
+	for o in villagers:
+		if o["alive"] and o["tribe"]!=v["tribe"] and o["pos"].distance_to(v["pos"])<150:
+			_drum(v["tribe"], o["pos"])
+			_set_task(v,"fight",o["pos"],o["id"])
+			return
+	for a in animals:
+		if a["alive"] and a["kind"] in ["tiger","saber"] and a["pos"].distance_to(v["pos"])<130:
+			_drum(v["tribe"], a["pos"])
+			_set_task(v,"hunt",a["pos"],a["id"])
+			return
+
+func _drum(tribe: int, pos: Vector2) -> void:
+	if tribe==0: _say("Drum! Enemy or tiger spotted!")
+	for v in villagers:
+		if v["tribe"]==tribe and v["alive"] and v["age"]>=14 and (v["weapon"]!="" or v["role"] in ["guard","scout"]):
+			_set_task(v,"move",pos+Vector2(rng.randf_range(-40,40),rng.randf_range(-25,25)))
+
+func _herd_cycle(v: Dictionary, dt: float) -> void:
+	var day := fmod(sim_time,60.0)/60.0
+	var byre := _nearest_building(v["tribe"],"byre",v["pos"])
+	var dest: Vector2 = byre["pos"] if not byre.is_empty() else _village_center(v["tribe"])
+	if day>0.25 and day<0.7:
+		dest += Vector2(150,80)  # morning grazing field
+	for a in animals:
+		if a["alive"] and a["tribe"]==v["tribe"] and a["kind"] in ["cow","buffalo","goat"]:
+			a["target"] = dest+Vector2(rng.randf_range(-70,70),rng.randf_range(-45,45))
+			if a["kind"]=="cow" and a["milk"]>=1.0 and v["timer"]>5.0:
+				a["milk"]=0.0
+				_set_task(v,"milk",a["pos"],a["id"])
+				return
+	if v["timer"]>=6.0:
+		v["timer"]=0.0; v["state"]="go"; v["target_pos"]=dest
+
+func _shaman_cycle(v: Dictionary, dt: float) -> void:
+	# Walks village treating; assistant fetches medicine; baby magic for childless.
+	for o in villagers:
+		if o["alive"] and o["tribe"]==v["tribe"] and (o["disease"]!="" or o["hp"]<o["max_hp"]*0.6):
+			if o["pos"].distance_to(v["pos"])>24:
+				v["state"]="go"; v["target_pos"]=o["pos"]; v["timer"]=0.0
+			elif v["timer"]>=2.5:
+				v["timer"]=0.0; o["disease"]=""; o["hp"]=minf(o["max_hp"],o["hp"]+30)
+			return
+	if v["timer"]>=8.0:
+		v["timer"]=0.0
+		for o in villagers:
+			if o["tribe"]==v["tribe"] and o["gender"]=="F" and o["spouses"].size()>0 and o["pregnant"]<=0 and rng.randf()<0.4:
+				o["pregnant"]=0.8
+				if v["tribe"]==0: _say("Shaman baby magic for "+o["name"])
+				break
+		v["state"]="go"
+		v["target_pos"]=_village_center(v["tribe"])+Vector2(rng.randf_range(-160,160),rng.randf_range(-100,100))
+	for o in villagers:
+		if o["tribe"]==v["tribe"] and o["role"]=="shaman_helper" and o["task"]=="idle":
+			_set_task(o,"medicine",_find_resource(o["pos"],"food"))
+
+func _combat(v: Dictionary, dt: float) -> void:
+	if v["cooldown"]>0: return
+	v["cooldown"]=1.1
+	var w: Dictionary = WEAPONS.get(v["weapon"],{"dmg":2,"range":14})
+	var dmg: float = float(w["dmg"]) + v["skill"]*0.5 + (2.0 if v["role"]=="chief" else 0.0)
+	var tgt := _villager_by_id(v["target_id"]) if v["task"]=="fight" else _animal_by_id(v["target_id"])
+	if not tgt.is_empty() and tgt.get("alive",false):
+		if tgt.has("shield") and tgt["shield"]: dmg*=0.55
+		tgt["hp"] -= dmg*rng.randf_range(0.7,1.3)
+		if tgt["hp"]<=0:
+			if v["task"]=="fight": _kill(tgt, v["name"])
+			else: _kill_animal(tgt, v)
+		return
+	var b := _building_by_id(v["target_id"])
+	if not b.is_empty() and b["hp"]>0:
+		b["hp"] -= dmg*1.4
+		if b["hp"]<=0: _destroy_building(b, v)
+
+func _destroy_building(b: Dictionary, attacker: Dictionary) -> void:
+	# Capture instead of destroy for kingdom bases / level 4.
+	if b["type"] in ["chief_hut","low_chief","hut","store"] and rng.randf()<0.75:
+		b["tribe"] = attacker["tribe"]
+		b["hp"] = b["max_hp"]*0.5
+		if attacker["tribe"]==0:
+			_say("Captured "+BUILDINGS[b["type"]]["label"]+"!")
+			if level_idx==3 and not captured:
+				captured=true
+				_say("Enemy land captured! Survive 10 waves!")
+		return
+	b["hp"]=0; b["built"]=false
+	if b["tribe"]==0: _say(BUILDINGS[b["type"]]["label"]+" destroyed!")
+
+func _kill(v: Dictionary, killer: String) -> void:
+	if not v["alive"]: return
+	v["alive"]=false; v["corpse"]=true
+	# Widow/widower free to remarry.
+	for sid in v["spouses"]:
+		var s := _villager_by_id(sid)
+		if not s.is_empty():
+			s["spouses"].erase(v["id"])
+			if s["spouse"]==v["id"]: s["spouse"]=-1
+			s["mood"]=maxf(0,s["mood"]-30)
+			if killer!="":
+				_set_task(s,"fight",v["pos"])  # revenge
+				s["task"]="fight"
+	# Chief succession: chief's child, else player-chosen oldest.
+	if v["role"]=="chief":
+		var heir := {}
+		for o in villagers:
+			if o["alive"] and o["tribe"]==v["tribe"] and o["chief_child"] and o["age"]>=12:
+				heir=o; break
+		if heir.is_empty():
+			for o in villagers:
+				if o["alive"] and o["tribe"]==v["tribe"] and o["age"]>=14:
+					heir=o; break
+		if not heir.is_empty():
+			heir["role"]="chief"; chief_id[v["tribe"]]=heir["id"]
+			if v["tribe"]==0: _say(heir["name"]+" is the new chief")
+	# Burial: family + idle gather, anyone digs.
+	var digger := {}
+	for o in villagers:
+		if o["alive"] and o["tribe"]==v["tribe"] and o["age"]>=12:
+			if o["family"]==v["family"] or o["task"]=="idle":
+				_set_task(o,"funeral",v["pos"]+Vector2(rng.randf_range(-40,40),rng.randf_range(-25,25)))
+			if digger.is_empty(): digger=o
+	if not digger.is_empty():
+		digger["bury_name"]=v["name"]
+		_set_task(digger,"bury",v["pos"])
+	v["corpse"]=false
+	if v["tribe"]==0: _say(v["name"]+" died")
+
+func _kill_animal(a: Dictionary, hunter: Dictionary) -> void:
+	a["alive"]=false
+	var s: Dictionary = stocks[hunter["tribe"]]
+	if a["kind"] in ["cow","buffalo","goat"]:
+		s["meat"]+=8; s["leather"]+=2; s["bones"]+=3; s["food"]+=8
+	else:
+		# Meat pile then bones pile (original carcass nodes).
+		var t := _world_to_tile(a["pos"])
+		tile_id[t.y*map_w+t.x]=178
+		nodes["%d,%d"%[t.x,t.y]]={"type":4,"amount":15,"x":t.x,"y":t.y}
+		s["leather"]+=1
+
+func _birth(mother: Dictionary) -> void:
+	var hut := _nearest_building(mother["tribe"],"hut",mother["pos"])
+	var pos: Vector2 = hut["pos"] if not hut.is_empty() else mother["pos"]
+	var child := _add_villager(mother["tribe"], pos, 2, false)
+	child["family"]=mother["family"]
+	var father := _villager_by_id(mother["spouse"])
+	if not father.is_empty() and father["role"]=="chief":
+		child["chief_child"]=true
+		child["skill"]=8; child["max_hp"]=130; child["hp"]=130
+	if mother["tribe"]==0: _say("Baby born: "+child["name"])
+
+func _update_disease(v: Dictionary, dt: float) -> void:
+	if v["disease"]=="": return
+	v["disease_t"]+=dt
+	v["hp"]-=dt*0.5
+	match v["disease"]:
+		"red":
+			var s := _nearest_building(v["tribe"],"sanctuary",v["pos"])
+			if not s.is_empty() and v["task"] not in ["heal"]:
+				_set_task(v,"move",s["pos"]+Vector2(0,34))
+		"cholera":
+			if v["disease_t"]>45.0:
+				fish_dead_until=sim_time+600.0  # 10 years at 1 min/year
+				v["disease"]=""
+				if v["tribe"]==0: _say("Cholera reached the river! Fish dead for 10 years!")
+		"tree":
+			if v["disease_t"]>90.0:
+				# Fully a tree: shade, cannot cut, no longer counts as villager.
+				var t := _world_to_tile(v["pos"])
+				tile_id[t.y*map_w+t.x]=200
+				v["alive"]=false; v["corpse"]=false
+				if v["tribe"]==0: _say(v["name"]+" turned into a tree")
+	# Spread to nearby adults.
+	if rng.randf()<dt*0.01:
+		for o in villagers:
+			if o["alive"] and o["tribe"]==v["tribe"] and o["disease"]=="" and o["pos"].distance_to(v["pos"])<30:
+				o["disease"]=v["disease"]; o["disease_t"]=0.0; break
+
+func _idle_behaviour(v: Dictionary) -> void:
+	var r := rng.randf()
+	if v["age"]<12:
+		var n := _nearest_building(v["tribe"],"nursery",v["pos"])
+		if not n.is_empty(): _set_task(v,"move",n["pos"]); return
+	if v["age"]>=55 and r<0.3:
+		_set_task(v,"story",v["pos"])  # elders tell stories
+		for o in villagers:
+			if o["tribe"]==v["tribe"] and o["age"]<12 and o["pos"].distance_to(v["pos"])<120:
+				_set_task(o,"story",v["pos"]+Vector2(16,8))
+		return
+	if r<0.25:
+		_set_task(v,"move",v["pos"]+Vector2(rng.randf_range(-90,90),rng.randf_range(-60,60)))  # wander/flowers/chat
+	elif r<0.35:
+		_action_for(v,"bath")
+	elif r<0.45 and v["age"]>=14:
+		_try_marry(v)
+	elif r<0.55:
+		_action_for(v,"pray")
+	elif r<0.65:
+		_action_for(v,"shop")
+	elif r<0.75:
+		_action_for(v,"disco")
+	elif v["role"] in ["cook","father","shaman","armourer","dj","herdsman","guard","scout"]:
+		_resume_role(v)
+
+func _action_for(v: Dictionary, action: String) -> void:
+	var bname: String = {"bath":"","pray":"church","shop":"shop","disco":"disco"}.get(action,"")
+	if action=="bath":
+		_set_task(v,"bath",_nearest_water(v["pos"])); return
+	var b := _nearest_building(v["tribe"],bname,v["pos"])
+	if not b.is_empty(): _set_task(v,action,b["pos"],b["id"])
+
+func _resume_role(v: Dictionary) -> void:
+	match v["role"]:
+		"cook":
+			var b:=_nearest_building(v["tribe"],"kitchen",v["pos"])
+			if not b.is_empty(): _set_task(v,"cook",b["pos"],b["id"])
+		"father":
+			var b:=_nearest_building(v["tribe"],"church",v["pos"])
+			if not b.is_empty(): _set_task(v,"pray",b["pos"],b["id"])
+		"shaman":
+			var b:=_nearest_building(v["tribe"],"sanctuary",v["pos"])
+			if not b.is_empty(): _set_task(v,"heal",b["pos"],b["id"])
+		"armourer":
+			var b:=_nearest_building(v["tribe"],"armoury",v["pos"])
+			if not b.is_empty(): _set_task(v,"craft",b["pos"],b["id"])
+		"dj":
+			var b:=_nearest_building(v["tribe"],"disco",v["pos"])
+			if not b.is_empty(): _set_task(v,"disco",b["pos"],b["id"])
+		"herdsman":
+			var b:=_nearest_building(v["tribe"],"byre",v["pos"])
+			if not b.is_empty(): _set_task(v,"herd",b["pos"],b["id"])
+		"guard": _set_task(v,"guard",v["pos"])
+		"scout": _set_task(v,"scout",_village_center(v["tribe"]))
+		"farmer": _set_task(v,"rice",_nearest_field(v))
+
+func _update_animals(dt: float) -> void:
+	for a in animals:
+		if not a["alive"] or a["caged"]: continue
+		a["age"]+=dt/60.0
+		if a["kind"]=="cow": a["milk"]=minf(1.0,a["milk"]+dt*0.02)
+		a["timer"]-=dt
+		if a["timer"]<=0:
+			a["timer"]=rng.randf_range(2,6)
+			var night := _is_night()
+			if a["kind"] in ["tiger","saber"]:
+				var prey := _nearest_villager(a["pos"], 260 if night else 150)
+				if not prey.is_empty():
+					a["target"]=prey["pos"]
+					if prey["tribe"]==0: _drum(0,a["pos"])
+				else:
+					a["target"]=a["home"]+Vector2(rng.randf_range(-160,160),rng.randf_range(-110,110))
+			elif a["tribe"]>=0:
+				pass  # herdsman sets target
+			else:
+				a["target"]=a["home"]+Vector2(rng.randf_range(-140,140),rng.randf_range(-95,95))
+		var speed := 30.0 if a["kind"] in ["tiger","saber","deer"] else 20.0
+		_move_towards(a,a["target"],dt,speed)
+		# Attack / flee / trap.
+		for tr in traps:
+			if a["kind"] in ["tiger","saber"] and a["pos"].distance_to(tr["pos"])<18 and tr["animal"]==-1:
+				a["caged"]=true; tr["animal"]=a["id"]
+				if tr["tribe"]==0: _say("Tiger trapped in the pit! Click trap: kill or cage")
+		if a["dmg"]>0:
+			var prey := _nearest_villager(a["pos"],20)
+			if not prey.is_empty() and rng.randf()<dt*0.8:
+				if prey["weapon"]=="torch":
+					a["target"]=a["pos"]+(a["pos"]-prey["pos"]).normalized()*160
+				else:
+					prey["hp"]-=a["dmg"]
+					_fear_reaction(prey,a["pos"])
+		# Livestock babies.
+		if a["tribe"]>=0 and a["age"]>3 and rng.randf()<dt*0.0006:
+			_add_animal(a["kind"],a["pos"]+Vector2(14,8),a["tribe"])
+	animals = animals.filter(func(a): return a["alive"])
+
+func _nearest_villager(pos: Vector2, radius: float) -> Dictionary:
+	var best := {}; var bd := radius*radius
+	for v in villagers:
+		if v["alive"]:
+			var d: float = pos.distance_squared_to(v["pos"])
+			if d<bd: bd=d; best=v
+	return best
+
+func _fear_reaction(v: Dictionary, from_pos: Vector2) -> void:
+	if v["age"]<14 or v["age"]>55:
+		var hut := _nearest_building(v["tribe"],"hut",v["pos"])
+		_set_task(v,"flee",hut["pos"] if not hut.is_empty() else _village_center(v["tribe"]))
+	elif v["weapon"]!="":
+		_set_task(v,"move",from_pos)
+
+func _respawn_animals() -> void:
+	# Deer/boar return from jungle homes after hunting (original rule).
+	var wild := 0
+	for a in animals:
+		if a["tribe"]==-1: wild+=1
+	if wild<30:
+		_add_animal(["deer","boar","deer","tiger"][rng.randi()%4],_random_land(),-1)
+
+func _is_night() -> bool:
+	var day := fmod(sim_time,60.0)/60.0
+	return day>0.72 or day<0.22
+
+func _season() -> String:
+	return ["Spring","Monsoon","Autumn","Winter"][int(fmod(sim_time,240.0)/60.0)]
+
+func _update_world(dt: float) -> void:
+	var season := _season()
+	for f in fields:
+		if not f["cursed"]:
+			var rate := 0.006
+			if season=="Monsoon": rate*=1.8
+			if season=="Winter": rate*=0.35
+			f["stage"]=minf(1.0,f["stage"]+dt*rate)
+	for b in buildings:
+		if b["fire"]>0:
+			b["fire"]-=dt; b["hp"]-=dt*3
+			if b["hp"]<=0: _destroy_building(b,{"tribe":1-b["tribe"]})
+	# Node regrowth.
+	if rng.randf()<dt*0.2:
+		for key in nodes.keys():
+			if nodes[key]["type"]<=3:
+				nodes[key]["amount"]=mini(25,nodes[key]["amount"]+1)
+	# Wave defence level 4.
+	if level_idx==3 and captured and not wave_active:
+		timers["wave"]-=dt
+		if timers["wave"]<=0:
+			timers["wave"]=75.0
+			_send_wave(1, 4+waves_survived)
+	elif level_idx!=3 and _count_tribe(1)>0 and level_idx!=11:
+		timers["wave"]-=dt
+		if timers["wave"]<=0:
+			timers["wave"]=150.0 if difficulty==0 else 105.0
+			_send_wave(1, 3+int(sim_time/180)+(2 if difficulty else 0))
+
+func _send_wave(tribe: int, size: int) -> void:
+	wave_active=true
+	var target := _weakest_base(0)
+	var sent := 0
+	for v in villagers:
+		if sent>=size: break
+		if v["alive"] and v["tribe"]==tribe and v["age"]>=14:
+			if v["weapon"]=="": _take_weapon(v)
+			_set_task(v,"fight",target)
+			sent+=1
+	if tribe==1: _say("Enemy wave attacking!")
+	# Count survival when wave attackers gone/dead/retreated (checked in AI).
+	get_tree().create_timer(45.0).timeout.connect(func():
+		if wave_active:
+			wave_active=false
+			if level_idx==3 and captured:
+				waves_survived+=1
+				_say("Wave survived: %d / 10" % waves_survived))
+
+func _weakest_base(tribe: int) -> Vector2:
+	var best := _village_center(tribe); var best_score := 1e18
+	for b in buildings:
+		if b["tribe"]==tribe and b["type"] in ["chief_hut","low_chief","hut","store"]:
+			var guards := 0
+			for v in villagers:
+				if v["alive"] and v["tribe"]==tribe and v["weapon"]!="" and v["pos"].distance_to(b["pos"])<220:
+					guards+=1
+			var score: float = guards*10.0+b["hp"]*0.05
+			if score<best_score: best_score=score; best=b["pos"]
+	return best
+
+func _enemy_ai() -> void:
+	for tribe in [1,2]:
+		if _count_tribe(tribe)==0: continue
+		var s: Dictionary = stocks[tribe]
+		s["wood"]+=2; s["stone"]+=1; s["food"]+=2  # gathering abstraction, same economy
+		for v in villagers:
+			if not v["alive"] or v["tribe"]!=tribe: continue
+			if v["task"]=="idle":
+				var r := rng.randf()
+				if v["role"] in ["cook","father","shaman","armourer","dj","herdsman","guard","scout"]:
+					_resume_role(v)
+				elif r<0.30:
+					var kind: String = ["wood","stone","food"][rng.randi()%3]
+					_set_task(v,kind,_find_resource(v["pos"],kind)); v["repeat"]=kind
+				elif r<0.42:
+					v["role"]="farmer"; _set_task(v,"rice",_nearest_field(v)); v["repeat"]="rice"
+				elif r<0.55:
+					var b:=_nearest_building(tribe,"training",v["pos"])
+					if not b.is_empty(): _set_task(v,"train",b["pos"],b["id"])
+				elif r<0.65:
+					_try_marry(v)
+				elif r<0.75:
+					var a:=_nearest_animal(v["pos"],-1)
+					if not a.is_empty(): _set_task(v,"hunt",a["pos"],a["id"])
+				else:
+					_idle_behaviour(v)
+		# Build/repair/upgrade with same costs.
+		for b in buildings:
+			if b["tribe"]==tribe and b["hp"]>0 and b["hp"]<b["max_hp"]*0.25:
+				for v in villagers:
+					if v["tribe"]==tribe and v["task"]=="idle":
+						_set_task(v,"repair",b["pos"],b["id"]); break
+		# Intelligent attacks: weak base, night raid, crop burn, cattle theft, spells.
+		var roll := rng.randf()
+		if roll<0.10:
+			_send_wave(tribe, 3+rng.randi()%4+(2 if difficulty else 0))
+		elif roll<0.14 and _is_night():
+			_send_wave(tribe, 4)
+			_say("Night raid!")
+		elif roll<0.17:
+			for f in fields:
+				if f["tribe"]==0: f["stage"]=0.0
+			_say("Enemy burned your rice fields!")
+		elif roll<0.20:
+			for a in animals:
+				if a["alive"] and a["tribe"]==0 and a["kind"] in ["cow","goat"]:
+					a["tribe"]=tribe; a["target"]=_village_center(tribe)
+					_say("Enemy stole livestock!"); break
+		elif roll<0.24:
+			_cast_spell(tribe,["fire","crop curse","tree disease","disease"][rng.randi()%4],_weakest_base(0))
+		# Retreat if half of attackers dead is handled by fear/mood; send wounded home.
+		for v in villagers:
+			if v["alive"] and v["tribe"]==tribe and v["hp"]<v["max_hp"]*0.3 and v["task"]=="fight":
+				_set_task(v,"move",_village_center(tribe))
+
+func _random_event() -> void:
+	var r := rng.randf()
+	if r<0.16:
+		# Disease outbreak.
+		var cands: Array = villagers.filter(func(v): return v["alive"] and v["age"]>=12)
+		if not cands.is_empty():
+			var v: Dictionary = cands[rng.randi()%cands.size()]
+			v["disease"]=["red","cholera","tree"][rng.randi()%3]
+			v["disease_t"]=0.0
+			if v["tribe"]==0: _say(v["name"]+" is sick: "+v["disease"])
+	elif r<0.28:
+		# Child stealing attempt by enemy.
+		for v in villagers:
+			if v["alive"] and v["tribe"]==0 and v["age"]<12 and _count_tribe(1)>0:
+				_drum(0,v["pos"]); _say("Enemy tries to steal a child!"); break
+	elif r<0.40:
+		for v in villagers:
+			if v["alive"] and v["tribe"]==0 and v["age"]>=14 and v["spouses"].is_empty():
+				_try_marry(v); break
+
+func _psychology() -> void:
+	for v in villagers:
+		if not v["alive"]: continue
+		var r := rng.randf()
+		if r<0.03 and v["task"]=="idle":
+			# Quarrel; chief settles.
+			_set_task(v,"quarrel",v["pos"])
+			var chief := _villager_by_id(chief_id[v["tribe"]])
+			if not chief.is_empty(): _set_task(chief,"move",v["pos"])
+		elif r<0.05 and v["hunger"]<45:
+			_set_task(v,"steal",v["pos"])  # food stealing
+		elif r<0.07:
+			v["task"]="sleep"; v["state"]="work"; v["timer"]=0.0  # laziness
+		elif r<0.10:
+			# Friendship with nearby co-worker; jealousy/pride flavour via mood.
+			for o in villagers:
+				if o["alive"] and o["id"]!=v["id"] and o["tribe"]==v["tribe"] and o["pos"].distance_to(v["pos"])<50:
+					v["friend"]=o["id"]; v["mood"]=clampf(v["mood"]+3,0,100); break
+		elif r<0.12 and v["gender"]=="F":
+			v["mood"]=clampf(v["mood"]-2,0,100)  # jealousy
+	# Parents teach children.
+	for v in villagers:
+		if v["alive"] and v["age"]>=14 and v["spouses"].size()>0 and rng.randf()<0.02:
+			for o in villagers:
+				if o["alive"] and o["age"]<12 and o["family"]==v["family"]:
+					_set_task(o,"story",v["pos"]+Vector2(14,6)); break
+
+func _check_win_lose() -> void:
+	if game_over!="": return
+	if _count_tribe(0)==0:
+		game_over="Defeat"
+		_show_end(false)
+		return
+	if level_idx==3 and captured and waves_survived>=10:
+		game_over="Victory"; _show_end(true); return
+	if level_idx!=11 and _count_tribe(1)==0 and _count_tribe(2)==0 and level_idx!=0:
+		# Enemy buildings also gone or captured.
+		var enemy_b := 0
+		for b in buildings:
+			if b["tribe"]>0 and b["hp"]>0: enemy_b+=1
+		if enemy_b==0:
+			game_over="Victory"; _show_end(true)
+
+func _show_end(won: bool) -> void:
+	for v in villagers:
+		if v["tribe"]==0: v["pride"]=30.0
+	var v := _menu_box("Victory!" if won else "Defeat")
+	_btn(v,"Next Level",func(): start_level(mini(level_idx+1,LEVELS.size()-1)))
+	_btn(v,"Play Again",func(): start_level(level_idx))
+	_btn(v,"Main Menu",func(): _show_main_menu())
+
+func _update_fog() -> void:
+	for v in villagers:
+		if v["tribe"]!=0 or not v["alive"]: continue
+		var c := _world_to_tile(v["pos"])
+		var radius := 22 if v["role"]=="scout" else 16
+		for y in range(maxi(0,c.y-radius),mini(map_h,c.y+radius+1)):
+			for x in range(maxi(0,c.x-radius),mini(map_w,c.x+radius+1)):
+				if Vector2(x-c.x,y-c.y).length()<=radius:
+					explored[y*map_w+x]=1
+	for b in buildings:
+		if b["tribe"]!=0: continue
+		var c := _world_to_tile(b["pos"])
+		var radius := 30 if b["type"]=="tower" else 18
+		for y in range(maxi(0,c.y-radius),mini(map_h,c.y+radius+1)):
+			for x in range(maxi(0,c.x-radius),mini(map_w,c.x+radius+1)):
+				if Vector2(x-c.x,y-c.y).length()<=radius:
+					explored[y*map_w+x]=1
+
+# ---------------------------------------------------------------- save/load
+func _ser(v):
+	if v is Vector2: return [v.x,v.y]
+	if v is Vector2i: return [v.x,v.y]
+	if v is Dictionary:
+		var o := {}
+		for k in v.keys(): o[str(k)]=_ser(v[k])
+		return o
+	if v is Array:
+		return v.map(func(x): return _ser(x))
+	return v
+
+func save_game(slot: int) -> void:
+	var data := {"level":level_idx,"map_w":map_w,"map_h":map_h,"time":sim_time,
+		"tiles":Array(tile_id),"explored":Array(explored),"bridges":bridges.keys(),
+		"villagers":_ser(villagers),"animals":_ser(animals),"buildings":_ser(buildings),
+		"fields":_ser(fields),"graves":_ser(graves),"traps":_ser(traps),
+		"stocks":_ser(stocks),"chief":chief_id,"captured":captured,"waves":waves_survived}
+	var f := FileAccess.open("user://save%d.json"%slot,FileAccess.WRITE)
+	f.store_string(JSON.stringify(data))
+	_say("Saved slot %d"%slot)
+
+func _deser_pos(a) -> Vector2:
+	return Vector2(float(a[0]),float(a[1])) if a is Array and a.size()>=2 else Vector2.ZERO
+
+func load_game(slot: int) -> void:
+	var path := "user://save%d.json"%slot
+	if not FileAccess.file_exists(path):
+		_say("No save in slot %d"%slot); return
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not (data is Dictionary): return
+	start_level(int(data["level"]))
+	map_w=int(data["map_w"]); map_h=int(data["map_h"]); sim_time=float(data["time"])
+	tile_id=PackedByteArray(data["tiles"]); explored=PackedByteArray(data["explored"])
+	bridges.clear()
+	for k in data["bridges"]: bridges[k]=true
+	villagers=data["villagers"]; animals=data["animals"]; buildings=data["buildings"]
+	fields=data["fields"]; graves=data["graves"]; traps=data["traps"]; stocks=data["stocks"]
+	for v in villagers:
+		v["pos"]=_deser_pos(v["pos"]); v["target"]=_deser_pos(v["target"])
+		v["target_pos"]=_deser_pos(v["target_pos"]); v["home"]=_deser_pos(v["home"])
+	for a in animals:
+		a["pos"]=_deser_pos(a["pos"]); a["target"]=_deser_pos(a["target"]); a["home"]=_deser_pos(a["home"])
+	for b in buildings:
+		b["pos"]=_deser_pos(b["pos"])
+		b["tile"]=Vector2i(int(b["tile"][0]),int(b["tile"][1]))
+	for f in fields: f["pos"]=_deser_pos(f["pos"])
+	for g in graves: g["pos"]=_deser_pos(g["pos"])
+	for t in traps: t["pos"]=_deser_pos(t["pos"])
+	_register_nodes()
+	camera.position=_village_center(0)
+	_say("Loaded slot %d"%slot)
+	_refresh_hud(); queue_redraw()
+
+# ---------------------------------------------------------------- input
 func _screen_to_world(screen: Vector2) -> Vector2:
 	var vp := get_viewport_rect().size
-	return camera.position + (screen - vp * 0.5) / camera.zoom.x
+	return camera.position+(screen-vp*0.5)/camera.zoom.x
 
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed:
+		match event.keycode:
+			KEY_SPACE: _toggle_pause_menu()
+			KEY_ESCAPE:
+				if in_game: _toggle_pause_menu()
+			KEY_1: game_speed=1.0; _say("Speed x1")
+			KEY_2: game_speed=2.0; _say("Speed x2")
+			KEY_3: game_speed=4.0; _say("Speed x4")
+			KEY_F5: save_game(save_slot)
+			KEY_F9: load_game(save_slot)
+			KEY_B: build_panel.visible=not build_panel.visible
+		return
+	if not in_game or menu_panel.visible: return
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index==MOUSE_BUTTON_WHEEL_UP and mb.pressed:
+			var z:=clampf(roundf(camera.zoom.x)+1,1,6); camera.zoom=Vector2(z,z); queue_redraw()
+		elif mb.button_index==MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
+			var z:=clampf(roundf(camera.zoom.x)-1,1,6); camera.zoom=Vector2(z,z); queue_redraw()
+		elif mb.button_index==MOUSE_BUTTON_MIDDLE:
+			cam_dragging=mb.pressed; drag_start=mb.position; cam_start=camera.position
+		elif mb.button_index==MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				if build_mode!="":
+					_place_build_mode(get_global_mouse_position())
+				else:
+					selecting=true; select_start=mb.position; select_now=mb.position
+			elif selecting:
+				selecting=false
+				if select_start.distance_to(mb.position)<6:
+					_select_at(get_global_mouse_position())
+				else:
+					_select_box(_screen_to_world(select_start),_screen_to_world(mb.position))
+				queue_redraw()
+		elif mb.button_index==MOUSE_BUTTON_RIGHT and mb.pressed:
+			build_mode=""
+			_order_at(get_global_mouse_position())
+	elif event is InputEventMouseMotion:
+		var mm := event as InputEventMouseMotion
+		if cam_dragging:
+			camera.position=cam_start-(mm.position-drag_start)/camera.zoom.x
+			_clamp_camera(); queue_redraw()
+		elif selecting:
+			select_now=mm.position; queue_redraw()
 
-func _set_selected(list: Array[int]) -> void:
-	selected_list = list
-	selected = list[0] if not list.is_empty() else -1
+func _place_build_mode(world: Vector2) -> void:
+	var t := _world_to_tile(world)
+	if build_mode=="bridge":
+		if not _is_water(t.x,t.y):
+			_say("Bridge must be on water"); return
+		# Armoury worker builds it.
+		var worker := {}
+		for v in villagers:
+			if v["tribe"]==0 and v["role"]=="armourer": worker=v
+		if worker.is_empty():
+			var sel:=_selected_villagers()
+			if not sel.is_empty(): worker=sel[0]
+		if not worker.is_empty():
+			_set_task(worker,"bridge",world)
+		build_mode=""; return
+	if build_mode=="trap":
+		traps.append({"pos":world,"tribe":0,"animal":-1})
+		build_mode=""; _say("Tiger pit trap set"); return
+	var d: Dictionary = BUILDINGS[build_mode]
+	if not _pay(0,d["cost"]):
+		_say("Not enough wood/stone/bones"); return
+	var bi := _add_building(build_mode,0,t,1,false)
+	build_mode=""
+	build_panel.visible=false
+	var sel := _selected_villagers()
+	if sel.is_empty():
+		for v in villagers:
+			if v["tribe"]==0 and v["age"]>=14 and sel.size()<3: sel.append(v)
+	for v in sel:
+		_set_task(v,"build",buildings[bi]["pos"],buildings[bi]["id"])
 	_refresh_hud()
-	queue_redraw()
-
 
 func _select_at(world: Vector2) -> void:
-	var best := -1
-	var best_d := 16.0
-	for i in v_pos.size():
-		var d := v_pos[i].distance_to(world)
-		if d < best_d:
-			best_d = d
-			best = i
-	_set_selected([best] as Array[int] if best >= 0 else [] as Array[int])
-
+	# Trap click: kill or cage trapped tiger.
+	for tr in traps:
+		if tr["animal"]!=-1 and tr["pos"].distance_to(world)<22:
+			var a := _animal_by_id(tr["animal"])
+			if not a.is_empty():
+				a["caged"]=true
+				a["pos"]=tr["pos"]+Vector2(30,20)
+				_say("Tiger caged in village. Right-click enemy side later to release (select trap again)")
+				tr["animal"]=-2
+			return
+		if tr["animal"]==-2 and tr["pos"].distance_to(world)<22:
+			for a in animals:
+				if a["caged"]:
+					a["caged"]=false
+					a["target"]=_village_center(1)
+					_say("Tiger released toward enemy!")
+			tr["animal"]=-1
+			return
+	var best := -1; var bd := 18.0
+	for v in villagers:
+		if v["alive"] and v["tribe"]==0:
+			var d: float = v["pos"].distance_to(world)
+			if d<bd: bd=d; best=v["id"]
+	selected_building=_building_at(world)
+	selected_list=[best] if best>=0 else []
+	_refresh_hud(); queue_redraw()
 
 func _select_box(a: Vector2, b: Vector2) -> void:
-	var rect := Rect2(a, Vector2.ZERO).expand(b)
-	var list: Array[int] = []
-	for i in v_pos.size():
-		if rect.has_point(v_pos[i]):
-			list.append(i)
-	_set_selected(list)
+	var rect := Rect2(a,Vector2.ZERO).expand(b)
+	selected_list=[]
+	for v in villagers:
+		if v["alive"] and v["tribe"]==0 and rect.has_point(v["pos"]):
+			selected_list.append(v["id"])
+	selected_building=-1
+	_refresh_hud()
 
+# ---------------------------------------------------------------- HUD
+func _refresh_hud() -> void:
+	if not in_game:
+		hud_label.text="  Prehistoric Tribes"
+		info_label.text=""
+		return
+	var s: Dictionary = stocks[0]
+	var year := int(sim_time/60.0)+1
+	hud_label.text="  Food %d  Cooked %d  Wood %d  Stone %d  Bones %d  Rice %d  People %d  Year %d %s %s  x%.0f%s" % [
+		s["food"],s["cooked"],s["wood"],s["stone"],s["bones"],s["rice"],
+		_count_tribe(0),year,_season(),"Night" if _is_night() else "Day",
+		game_speed,"  PAUSED" if paused else ""]
+	var lines: Array = []
+	if message!="" and sim_time<message_until:
+		lines.append(message)
+	var sel := _selected_villagers()
+	if sel.size()==1:
+		var v: Dictionary = sel[0]
+		lines.append("%s, %d, %s, %s skin, %s, task %s, mood %d hunger %d tired %d HP %d %s %s" % [
+			v["name"],int(v["age"]),v["gender"],v["skin"],v["role"],v["task"],
+			int(v["mood"]),int(v["hunger"]),int(v["tired"]),int(v["hp"]),
+			v["weapon"],v["disease"]])
+	elif sel.size()>1:
+		lines.append("Selected %d villagers — right-click to order" % sel.size())
+	var b := _selected_building_dict()
+	if not b.is_empty():
+		lines.append("%s L%d HP %d/%d %s" % [BUILDINGS[b["type"]]["label"],b["level"],
+			int(b["hp"]),int(b["max_hp"]),
+			("recipe "+RECIPES[b["recipe"]]) if b["type"]=="kitchen" else
+			("craft "+str(b["craft"])) if b["type"]=="armoury" else ""])
+	if build_mode!="":
+		lines.append("Placing: "+build_mode+" (right-click cancel)")
+	if spell_mode!="":
+		lines.append("Spell: "+spell_mode+" — right-click target")
+	lines.append("Drag select, right-click order. Build/action bar below. Space pause.")
+	info_label.text="\n".join(lines)
 
-func _order_move(world: Vector2) -> void:
-	# Group move: keep formation-ish grid offsets around the click point.
-	var n := selected_list.size()
-	var cols := int(ceil(sqrt(float(n))))
-	for k in n:
-		var i := selected_list[k]
-		var off := Vector2((k % cols) - (cols - 1) / 2.0,
-			(k / cols) - (cols - 1) / 2.0) * Vector2(16, 12)
-		v_target[i] = world + off
-		v_has_target[i] = true
+func _refresh_minimap() -> void:
+	if not in_game or tile_id.is_empty(): return
+	var img := Image.create(map_w,map_h,false,Image.FORMAT_RGB8)
+	for y in map_h:
+		for x in map_w:
+			var i:=y*map_w+x
+			var id: int=tile_id[i]
+			var col := Color(0.36,0.55,0.25)
+			if explored[i]==0: col=Color(0.04,0.04,0.05)
+			elif _is_water(x,y): col=Color(0.15,0.35,0.65)
+			elif id>=180 and id<=231: col=Color(0.14,0.36,0.16)
+			elif id>=3 and id<=5: col=Color(0.76,0.68,0.45)
+			img.set_pixel(x,y,col)
+	for v in villagers:
+		if v["alive"]:
+			var t:=_world_to_tile(v["pos"])
+			img.set_pixel(t.x,t.y,Color.WHITE if v["tribe"]==0 else Color.RED)
+	minimap.texture=ImageTexture.create_from_image(img)
 
+func _showcase() -> void:
+	# Screenshot proof: village, task icons, animals, fields.
+	camera.position=_village_center(0)
+	camera.zoom=Vector2(2,2)
+	var sel: Array=[]
+	for v in villagers:
+		if v["tribe"]==0 and sel.size()<8: sel.append(v["id"])
+	selected_list=sel
+	var tasks:=["wood","food","rice","cook","marry","pray","herd","train"]
+	var sv:=_selected_villagers()
+	for i in sv.size():
+		sv[i]["pos"]=camera.position+Vector2((i%4-1.5)*42,(i/4)*44-10)
+		_set_task(sv[i],tasks[i],sv[i]["pos"]+Vector2(30,10))
+		sv[i]["state"]="work"
+	_say("outside — Peaceful Village")
+	_refresh_hud()
 
+# ---------------------------------------------------------------- drawing
 func _draw() -> void:
-	var vp := get_viewport_rect().size / camera.zoom.x
-	var origin := camera.position - vp * 0.5
-	var x0 := clampi(int(origin.x / TILE_W) - 2, 0, MAP_W - 1)
-	var y0 := clampi(int(origin.y / TILE_H) - 2, 0, MAP_H - 1)
-	var x1 := clampi(int((origin.x + vp.x) / TILE_W) + 2, 0, MAP_W - 1)
-	var y1 := clampi(int((origin.y + vp.y) / TILE_H) + 4, 0, MAP_H - 1)
-	# Ground pass: exact original tiles (22x16), native size, no scaling.
-	for y in range(y0, y1 + 1):
-		for x in range(x0, x1 + 1):
-			var i := y * MAP_W + x
-			var pos := Vector2(x * TILE_W, y * TILE_H)
-			if explored[i] == 0:
-				draw_rect(Rect2(pos, Vector2(TILE_W, TILE_H)), Color(0.04, 0.04, 0.06))
+	if not in_game or tile_id.is_empty():
+		draw_rect(Rect2(Vector2.ZERO,get_viewport_rect().size),Color(0.10,0.22,0.12))
+		return
+	var vp := get_viewport_rect().size/camera.zoom.x
+	var origin := camera.position-vp*0.5
+	var x0:=clampi(int(origin.x/TILE_W)-2,0,map_w-1)
+	var y0:=clampi(int(origin.y/TILE_H)-2,0,map_h-1)
+	var x1:=clampi(int((origin.x+vp.x)/TILE_W)+2,0,map_w-1)
+	var y1:=clampi(int((origin.y+vp.y)/TILE_H)+4,0,map_h-1)
+	for y in range(y0,y1+1):
+		for x in range(x0,x1+1):
+			var i:=y*map_w+x
+			var pos:=Vector2(x*TILE_W,y*TILE_H)
+			if explored[i]==0:
+				draw_rect(Rect2(pos,Vector2(TILE_W,TILE_H)),Color(0.04,0.04,0.06))
 				continue
-			var id: int = tile_id[i]
+			var id: int=tile_id[i]
 			if tile_tex.has(id):
-				draw_texture(tile_tex[id], pos - TILE_ANCHOR)
+				draw_texture(tile_tex[id],pos-TILE_ANCHOR)
 			else:
-				draw_rect(Rect2(pos, Vector2(TILE_W, TILE_H)), TERRAIN_COLORS[terrain[i]])
-	# Villagers: original 8-direction, 4-frame walk cycle from pd0 anim
-	# table (anim 0 adult, anim 6 child), rendered from his JAR sprites.
-	# Canvas 48x48, feet at (25,42) in canvas -> draw at p-(25,42).
-	for i in v_pos.size():
-		var p: Vector2 = v_pos[i]
-		if p.x < origin.x - 24 or p.y < origin.y - 32 \
-				or p.x > origin.x + vp.x + 24 or p.y > origin.y + vp.y + 24:
-			continue
-		if i in selected_list:
-			# original selection ring (oval at feet)
-			draw_set_transform(p, 0, Vector2(1, 0.45))
-			draw_arc(Vector2.ZERO, 9.0, 0, TAU, 24, Color(0.4, 1.0, 0.3), 1.2)
-			draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
-		var frames: Array = villager_frames.get(v_kind[i], [])
-		if frames.size() == 8:
-			var frame := 0
-			if v_has_target[i]:
-				frame = int(v_walk[i] / 5.5) % 4
-			var tex: Texture2D = frames[v_dir[i]][frame]
-			if tex:
-				draw_texture(tex, p - Vector2(25, 42))
+				draw_rect(Rect2(pos,Vector2(TILE_W,TILE_H)),Color(0.36,0.55,0.25))
+			if bridges.has("%d,%d"%[x,y]):
+				if new_tex.has("bridge"):
+					draw_texture(new_tex["bridge"],pos)
+				else:
+					draw_rect(Rect2(pos,Vector2(TILE_W,TILE_H)),Color(0.45,0.30,0.16))
+	# Rice fields, graves, traps.
+	for f in fields:
+		if not _visible(f["pos"],origin,vp): continue
+		var tex = new_tex.get("rice_ripe" if f["stage"]>=1.0 else "rice_field")
+		if tex: draw_texture(tex,f["pos"]-Vector2(11,8))
 		else:
-			draw_circle(p + Vector2(0, -18), 4.0, Color(0.85, 0.62, 0.42))
-			draw_rect(Rect2(p.x - 4, p.y - 14, 8, 14), Color(0.55, 0.35, 0.20))
-	# Drag selection box
-	if selecting and select_start.distance_to(select_now) >= 6.0:
-		var a := _screen_to_world(select_start)
-		var b := _screen_to_world(select_now)
-		var rect := Rect2(a, Vector2.ZERO).expand(b)
-		draw_rect(rect, Color(0.4, 1.0, 0.3, 0.15))
-		draw_rect(rect, Color(0.4, 1.0, 0.3), false, 1.0)
+			draw_rect(Rect2(f["pos"]-Vector2(11,8),Vector2(22,16)),
+				Color(0.75,0.65,0.25) if f["stage"]>=1.0 else Color(0.35,0.65,0.35))
+	for g in graves:
+		if _visible(g["pos"],origin,vp):
+			if new_tex.has("grave"): draw_texture(new_tex["grave"],g["pos"]-Vector2(11,8))
+			else: draw_rect(Rect2(g["pos"]-Vector2(5,10),Vector2(10,12)),Color(0.6,0.6,0.6))
+	for tr in traps:
+		if _visible(tr["pos"],origin,vp):
+			if new_tex.has("trap_pit"): draw_texture(new_tex["trap_pit"],tr["pos"]-Vector2(11,8))
+			else: draw_circle(tr["pos"],9,Color(0.25,0.18,0.10))
+	# Buildings sorted by y.
+	var bs := buildings.duplicate()
+	bs.sort_custom(func(a,b): return a["pos"].y<b["pos"].y)
+	for b in bs:
+		if b["hp"]<=0 or not _visible(b["pos"],origin,vp): continue
+		var d: Dictionary=BUILDINGS[b["type"]]
+		var rect:=Rect2(b["tile"].x*TILE_W,b["tile"].y*TILE_H,d["w"]*TILE_W,d["h"]*TILE_H)
+		var tex = building_tex.get(b["type"]+str(b["level"]))
+		if b["type"]=="hut" and new_tex.has("long_hut"): tex=new_tex["long_hut"]
+		if tex:
+			draw_texture_rect(tex,rect,false)
+		else:
+			draw_rect(rect,Color(0.62,0.48,0.30))
+			draw_colored_polygon(PackedVector2Array([
+				rect.position+Vector2(-3,10),rect.position+Vector2(rect.size.x/2,-14),
+				rect.position+Vector2(rect.size.x+3,10)]),Color(0.72,0.58,0.28))
+			draw_rect(Rect2(rect.position+Vector2(rect.size.x/2-5,rect.size.y-18),Vector2(10,18)),Color(0.30,0.20,0.12))
+		if not b["built"]:
+			draw_rect(rect,Color(1,1,1,0.25))
+			draw_rect(Rect2(rect.position+Vector2(0,-8),Vector2(rect.size.x*b["progress"],4)),Color.GREEN)
+		if b["fire"]>0:
+			draw_circle(b["pos"]+Vector2(0,-18),14,Color(1,0.45,0.1,0.8))
+		if b["tribe"]==1:
+			draw_circle(rect.position+Vector2(6,4),4,Color.RED)
+		elif b["tribe"]==2:
+			draw_circle(rect.position+Vector2(6,4),4,Color.BLUE)
+	# Animals.
+	for a in animals:
+		if not a["alive"] or not _visible(a["pos"],origin,vp): continue
+		var tex = animal_tex.get(a["kind"])
+		if tex:
+			draw_texture(tex,a["pos"]-Vector2(tex.get_width()/2,tex.get_height()-4))
+		else:
+			var col := Color(0.85,0.55,0.20) if a["kind"] in ["tiger","saber"] else \
+				Color(0.92,0.90,0.85) if a["kind"]=="cow" else Color(0.55,0.45,0.35)
+			draw_circle(a["pos"]+Vector2(0,-7),8,col)
+			draw_circle(a["pos"]+Vector2(9,-11),4,col)
+		if a["caged"] and new_tex.has("cage"):
+			draw_texture(new_tex["cage"],a["pos"]-Vector2(16,20))
+	# Villagers sorted by y, floating task icon above head (original).
+	var vs := villagers.duplicate()
+	vs.sort_custom(func(a,b): return a["pos"].y<b["pos"].y)
+	for v in vs:
+		if not v["alive"] or not _visible(v["pos"],origin,vp): continue
+		var p: Vector2=v["pos"]
+		if v["id"] in selected_list:
+			draw_set_transform(p,0,Vector2(1,0.45))
+			draw_arc(Vector2.ZERO,9,0,TAU,24,Color(0.4,1,0.3),1.2)
+			draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+		var kind: String = "child" if v["age"]<12 else "elder" if v["age"]>=55 else \
+			"female" if v["gender"]=="F" else "male"
+		var frames: Array=villager_frames.get(kind,[])
+		var drawn := false
+		if frames.size()==8:
+			var frame := int(v["walk"]/5.5)%4 if v["state"]=="go" else 0
+			var tex: Texture2D=frames[v["dir"]][frame]
+			if tex:
+				var mod := Color.WHITE
+				if v["disease"]=="red": mod=Color(1,0.45,0.45)
+				elif v["disease"]=="tree": mod=Color(0.55,0.9,0.55)
+				elif v["skin"]=="black": mod=Color(0.72,0.60,0.52)
+				if v["tribe"]==1: mod=mod*Color(1,0.82,0.82)
+				draw_texture(tex,p-Vector2(25,42),mod)
+				drawn=true
+		if not drawn:
+			draw_circle(p+Vector2(0,-18),4,Color(0.85,0.62,0.42))
+			draw_rect(Rect2(p.x-4,p.y-14,8,14),Color(0.55,0.35,0.20))
+		if v["role"]=="chief":
+			draw_circle(p+Vector2(0,-30),3,Color(1,0.85,0.2))
+		# Floating task icon above head, original position.
+		var task: String=v["task"]
+		if task not in ["idle","move",""]:
+			var ip := p+Vector2(0,-40)
+			if icon_tex.has(task):
+				var it: Texture2D=icon_tex[task]
+				draw_texture(it,ip-Vector2(it.get_width()/2,it.get_height()/2))
+			else:
+				draw_circle(ip,7,Color(1,1,1,0.92))
+				draw_arc(ip,7,0,TAU,18,Color(0.25,0.25,0.25),1.0)
+				var glyph: String=TASK_ICON.get(task,"?")
+				draw_string(ThemeDB.fallback_font,ip+Vector2(-3,3),glyph,
+					HORIZONTAL_ALIGNMENT_LEFT,-1,9,Color(0.15,0.15,0.15))
+		if v["hp"]<v["max_hp"]*0.6:
+			draw_rect(Rect2(p+Vector2(-8,-36),Vector2(16,3)),Color(0.4,0,0))
+			draw_rect(Rect2(p+Vector2(-8,-36),Vector2(16*v["hp"]/v["max_hp"],3)),Color.GREEN)
+	# Night overlay + torches.
+	if _is_night():
+		draw_rect(Rect2(origin,vp),Color(0.02,0.03,0.16,0.42))
+		for v in villagers:
+			if v["alive"] and v["weapon"]=="torch" and _visible(v["pos"],origin,vp):
+				draw_circle(v["pos"]+Vector2(0,-16),34,Color(1,0.72,0.25,0.20))
+	# Drag box.
+	if selecting and select_start.distance_to(select_now)>=6:
+		var a:=_screen_to_world(select_start); var b:=_screen_to_world(select_now)
+		var rect:=Rect2(a,Vector2.ZERO).expand(b)
+		draw_rect(rect,Color(0.4,1,0.3,0.15))
+		draw_rect(rect,Color(0.4,1,0.3),false,1.0)
+
+func _visible(p: Vector2, origin: Vector2, vp: Vector2) -> bool:
+	return p.x>origin.x-70 and p.y>origin.y-70 and p.x<origin.x+vp.x+70 and p.y<origin.y+vp.y+70
