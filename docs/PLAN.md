@@ -89,3 +89,22 @@ implemented yet.
     attacks. Both sides have several bases. Under the chief there are
     low-chief houses with their own people under them — like a kingdom
     with zamindaris under it. Maps become much bigger for this.
+18. **Recipes** (approved as suggested): plain rice; meat-rice (rice +
+    cow/goat meat, mood and strength); fish-rice; jungle fruit (light,
+    mood). Player picks the recipe at the kitchen, cook fetches
+    ingredients.
+19. **Shop is free.** Everything in the village is free; alcohol is made
+    from jungle fruit and crops gathered by villagers.
+20. **Same changes in every level**, whole game. Enemy village has the
+    same systems (marriage/church included) — same rules both sides.
+21. **Time scale: 1 minute = 1 year** (more systems now, slower years).
+22. **Livestock keeping** allowed (plan to be designed). Wild deer/pig
+    return after hunting per original spawn rules — verify in code.
+23. **River crossing** uses the current fishing system as-is.
+24. **Ceremonies**: not the whole village — only family/relatives and
+    those with little work attend. Cook/Father/shaman replacements are
+    chosen by the player. Alarm is a **drum** (not mic).
+25. **Marriage age 14.** A widow may remarry anyone. A man may keep
+    2-3 wives.
+26. **Tiger trapping** plan wanted. No new tutorial teaching. Computer
+    mouse controls.
