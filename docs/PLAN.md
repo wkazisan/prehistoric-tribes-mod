@@ -160,3 +160,6 @@ implemented yet.
     wkazisan/prehistoric-tribes-mod (still private, personal only).
 40. **Idle villagers stand still** (29 Dec 2026): until assigned a
     task, everyone stays standing in one place — no idle wandering.
+41. **Minimap click/drag** moves camera to that part (29 Dec 2026).
+42. **Enemy attacks only after at least 40 years** (29 Dec 2026):
+    no enemy attack waves before year 40 of a level.
