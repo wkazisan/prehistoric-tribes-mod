@@ -20,6 +20,9 @@ implemented yet.
    original style.
 5. **Hut capacity 10.** One hut houses 10 villagers (was 4), designed so
    it reads as a bigger home.
+6. **Chief family.** Chief and chief's wife live in the chief's hut;
+   only the chief has children with the chief's wife. The chief's child
+   becomes the next chief, strong from birth.
 
 ## Level changes
 
