@@ -38,3 +38,5 @@
 - Fixes: L3 HP drop, win-advance, unlock all. Desktop .exe final zip in build/ + Drive.
 - Everything uploaded to this PRIVATE repo per Zisan (assets, music, analysis, screenshots,
   original unzipped minus two Polish txt files). Raw exe excluded: 105MB > GitHub limit, zip kept.
+
+- Style v2 sprites (29 Dec 2026): new designs redone from YouTube video frames + original parts (stone-ring yards, teepee, exact palette). Drive: PrehistoricTribes-style-v2.zip

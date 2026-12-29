@@ -2164,9 +2164,19 @@ func _refresh_minimap() -> void:
 	minimap.texture=ImageTexture.create_from_image(img)
 
 func _showcase() -> void:
-	# Screenshot proof: village, task icons, animals, fields.
+	# Screenshot proof: new buildings/animals beside original ones.
 	camera.position=_village_center(0)
 	camera.zoom=Vector2(2,2)
+	var ct:=Vector2i(int(camera.position.x/TILE_W),int(camera.position.y/TILE_H))
+	_add_building("church",0,ct+Vector2i(-12,-8),1,true)
+	_add_building("shop",0,ct+Vector2i(-7,-8),1,true)
+	_add_building("byre",0,ct+Vector2i(-2,-8),1,true)
+	_add_building("low_chief",0,ct+Vector2i(4,-8),1,true)
+	_add_building("hut",0,ct+Vector2i(-12,3),1,true)
+	_add_building("sanctuary",0,ct+Vector2i(-6,3),1,true)
+	for i in animals.size():
+		if animals[i]["kind"] in ["cow","buffalo","goat"]:
+			animals[i]["pos"]=camera.position+Vector2(-90+i*36,86)
 	var sel: Array=[]
 	for v in villagers:
 		if v["tribe"]==0 and sel.size()<8: sel.append(v["id"])
