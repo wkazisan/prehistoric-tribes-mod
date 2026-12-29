@@ -150,3 +150,7 @@ implemented yet.
   right-click move, resource HUD, fog, minimap. 1000-villager update
   tested headless. Windows .exe export needs 1.35 GB export templates
   (not downloaded yet).
+38. **Rule (29 Dec 2026, after v2 playtest approved):** change nothing
+    beyond what Zisan asked. Everything else stays exactly as the
+    original game — including the floating task icon above a
+    villager's head showing what they are doing, HUD icons, menus.
