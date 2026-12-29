@@ -84,3 +84,8 @@ implemented yet.
     night, elders telling stories to children. New weapons approved:
     bow and arrow, shield, bone knife, sling, torch, bamboo spear;
     leather from livestock, vines from jungle.
+17. **Kingdom structure.** Whatever the player can do, the enemy can do
+    too, with the same facilities and real intelligence; the enemy
+    attacks. Both sides have several bases. Under the chief there are
+    low-chief houses with their own people under them — like a kingdom
+    with zamindaris under it. Maps become much bigger for this.
