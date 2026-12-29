@@ -265,6 +265,179 @@ func _init() -> void:
 	var meat_before: int = main.stocks[0]["meat"]
 	main._kill_animal(cow, repairer)
 	assert(main.stocks[0]["meat"]==meat_before, "slaughter no instant meat")
+	# --- fix-v7 checks (OpenCode/FreeAI verified remaining bugs) ---
+	# 1 Carryover id remap: spouse/home/chief, roles/marriages kept.
+	main.start_level(0)
+	main._assign_roles(0)
+	var chief_name := ""
+	for v in main.villagers:
+		if v["tribe"]==0 and v["role"]=="chief": chief_name=v["name"]
+	main._save_carryover(0)
+	main.start_level(1)
+	assert(main.carryover_applied, "carryover applied q1")
+	var chief2 = main._villager_by_id(main.chief_id[0])
+	assert(not chief2.is_empty() and chief2["name"]==chief_name and chief2["role"]=="chief", "carryover chief remapped")
+	for v in main.villagers:
+		if v["tribe"]!=0: continue
+		for sid in v["spouses"]:
+			var sp = main._villager_by_id(int(sid))
+			assert(not sp.is_empty() and v["id"] in sp["spouses"], "carryover spouse remapped both ways")
+		if int(v.get("home_id",-1))>=0:
+			assert(not main._building_by_id(int(v["home_id"])).is_empty(), "carryover home remapped")
+	# 2 Placement validity: water/overlap rejected, pay last.
+	main.start_level(11)
+	var water_t := Vector2i(-1,-1)
+	for y in main.map_h:
+		for x in main.map_w:
+			if main._is_water(x,y): water_t=Vector2i(x,y); break
+		if water_t.x>=0: break
+	assert(main._placement_reason("hut",water_t)!="", "placement on water rejected")
+	var hut_b = null
+	for b in main.buildings:
+		if b["tribe"]==0: hut_b=b; break
+	assert(main._placement_reason("hut",hut_b["tile"])!="", "placement overlap rejected")
+	main.stocks[0]["wood"]=100; main.stocks[0]["stone"]=100; main.stocks[0]["bones"]=100
+	var wood_p: int = main.stocks[0]["wood"]
+	main.build_mode="hut"
+	main._place_build_mode(Vector2(water_t.x*22+11,water_t.y*16+8))
+	assert(main.stocks[0]["wood"]==wood_p, "invalid placement pays nothing")
+	assert(main.build_mode=="hut", "invalid placement keeps placing mode")
+	main.build_mode=""
+	# 3 Eat no-food: no mood+5, no loop.
+	main.start_level(12)
+	var eater = null
+	for v in main.villagers:
+		if v["tribe"]==0 and v["age"]>=14: eater=v; break
+	main.stocks[0]["cooked"]=0; main.stocks[0]["food"]=0; main.stocks[0]["fruit"]=0
+	eater["mood"]=50.0; eater["hunger"]=10.0
+	main._set_task(eater,"eat",eater["pos"])
+	eater["state"]="work"; eater["timer"]=99.0
+	main._villager_task(eater,0.01)
+	assert(eater["mood"]<50.0, "eat no-food mood drops, no +5")
+	assert(float(eater.get("eat_fail_until",0.0))>main.sim_time, "eat no-food loop guard")
+	# 4 Save breed_cooldown/enemy_stock_stage/verdict + autosave not stuck.
+	main.breed_cooldown=[12.0,3.0,0.0]; main.enemy_stock_stage=[0,1,2]
+	main.verdict_timer=1.5; main.verdict_won=true
+	main.save_game(6)
+	main.breed_cooldown=[0.0,0.0,0.0]; main.enemy_stock_stage=[0,0,0]; main.verdict_timer=-1.0
+	main.load_game(6)
+	assert(abs(main.breed_cooldown[0]-12.0)<0.01, "save breed_cooldown")
+	assert(main.enemy_stock_stage[1]==1 and main.enemy_stock_stage[2]==2, "save enemy_stock_stage")
+	assert(main.verdict_timer>0.0, "save verdict_timer")
+	main.game_over="Victory"; main.save_game(0)
+	main.load_game(0)
+	assert(main.game_over=="", "autosave load not stuck in game_over")
+	assert(main.verdict_timer<0.0, "autosave verdict cleared")
+	# 5 Baby magic obeys cooldown/marriage/mood/hut.
+	main.start_level(12)
+	main.breed_cooldown=[0.0,0.0,0.0]
+	for v in main.villagers:
+		if v["tribe"]==0: v["pregnant"]=0.0; v["mood"]=99.0
+	var wife = null
+	for v in main.villagers:
+		if v["tribe"]==0 and v["gender"]=="F" and v["spouses"].size()>0 and v["age"]>=14 and v["age"]<45: wife=v; break
+	assert(wife!=null, "married wife exists themed")
+	var husband = main._villager_by_id(int(wife["spouse"]))
+	husband["mood"]=99.0
+	main._home_for(wife)
+	for v in main.villagers: v["inside"]=-1
+	main.stocks[0]["medicine"]=5
+	main._cast_spell(0,"baby magic",wife["pos"])
+	assert(wife["pregnant"]>0.0, "baby magic works when rules pass")
+	assert(main.breed_cooldown[0]>0.0, "baby magic sets breed cooldown")
+	var med_before: int = main.stocks[0]["medicine"]
+	main._cast_spell(0,"baby magic",wife["pos"])
+	assert(main.stocks[0]["medicine"]==med_before, "baby magic cooldown refusal costs no medicine")
+	# 6 Progressive upgrade with worker + cancel refund.
+	main.start_level(12)
+	var ub = null
+	for b in main.buildings:
+		if b["tribe"]==0 and b["type"]=="kitchen": ub=b; break
+	main.stocks[0]["wood"]=100; main.stocks[0]["stone"]=100; main.stocks[0]["bones"]=100
+	var uworker = null
+	for v in main.villagers:
+		if v["tribe"]==0 and v["age"]>=14 and v["role"]!="chief": uworker=v; break
+	uworker["mood"]=99.0
+	main.selected_building=main.buildings.find(ub)
+	main.selected_list=[uworker["id"]]
+	var lvl_before: int = ub["level"]
+	var wood_u: int = main.stocks[0]["wood"]
+	main._upgrade_selected()
+	assert(ub.get("upgrading",false), "upgrade starts as work")
+	assert(ub["level"]==lvl_before, "upgrade not instant")
+	assert(main.stocks[0]["wood"]==wood_u, "upgrade pays progressively, not upfront")
+	uworker["state"]="work"; uworker["pos"]=ub["pos"]
+	for i in 3000:
+		main._villager_task(uworker,1.0/30.0)
+		if not ub.get("upgrading",false): break
+	assert(ub["level"]==lvl_before+1, "upgrade completes by work")
+	assert(main.stocks[0]["wood"]<wood_u, "upgrade paid during work")
+	main.selected_building=main.buildings.find(ub)
+	main.selected_list=[uworker["id"]]
+	main._upgrade_selected()
+	uworker["state"]="work"
+	for i in 120: main._villager_task(uworker,1.0/30.0)
+	var wood_mid: int = main.stocks[0]["wood"]
+	main._cancel_selected_work()
+	assert(not ub.get("upgrading",false), "cancel upgrade stops")
+	assert(main.stocks[0]["wood"]>=wood_mid, "cancel upgrade refunds")
+	# 7 Form Up + Villagers/Info commands.
+	main.start_level(12)
+	main.selected_list=[]
+	main._form_up()
+	assert(main.selected_list.size()>0, "form up selects squad")
+	main.villager_cycle=-1
+	main._villagers_info()
+	assert(main.selected_list.size()==1, "villagers info selects one")
+	var first_info: int = main.selected_list[0]
+	main._villagers_info()
+	assert(main.selected_list[0]!=first_info, "villagers info cycles")
+	# 8 Nursery graduation: turns 12, takes weapon.
+	main.start_level(12)
+	var kid = main._add_villager(0, main._village_center(0), 11, false)
+	kid["age"]=11.99; kid["age_int"]=11; kid["weapon"]=""; kid["hunger"]=99; kid["tired"]=99; kid["mood"]=99
+	main.stocks[0]["weapons"]={"spear":2}
+	for i in 240:
+		main._process(1.0/30.0)
+		if kid["weapon"]!="": break
+	assert(kid["age"]>=12.0, "kid turned 12")
+	assert(kid["weapon"]=="spear", "nursery graduate took weapon")
+	# 9 Cage by worker + children mood.
+	main.start_level(12)
+	var tiger = main._add_animal("tiger", main._village_center(0)+Vector2(80,0), -1)
+	main.traps.append({"id":main.next_id,"pos":tiger["pos"],"tribe":0,"animal":tiger["id"]})
+	main.next_id+=1
+	var cworker = null
+	for v in main.villagers:
+		if v["tribe"]==0 and v["age"]>=14: cworker=v; break
+	cworker["mood"]=99.0; cworker["task"]="idle"
+	main.selected_list=[cworker["id"]]
+	main._select_at(tiger["pos"])
+	assert(cworker["task"]=="cage", "cage order goes to worker")
+	assert(not tiger["caged"], "cage not instant")
+	cworker["pos"]=tiger["pos"]; cworker["state"]="work"; cworker["timer"]=99.0
+	main._villager_task(cworker,0.01)
+	assert(tiger["caged"], "worker caged tiger")
+	var child = main._add_villager(0, tiger["pos"]+Vector2(20,0), 6, false)
+	child["mood"]=50.0
+	main._update_animals(2.0)
+	assert(child["mood"]>50.0, "children mood up near caged tiger")
+	# 10 Throwing skill drives projectile damage.
+	main.start_level(12)
+	var thrower = null; var victim = null
+	for v in main.villagers:
+		if v["tribe"]==0 and v["age"]>=14 and thrower==null: thrower=v
+		elif v["tribe"]==0 and v["age"]>=14 and victim==null: victim=v
+	thrower["weapon"]="spear"; thrower["pos"]=Vector2(1000,1000)
+	main._set_skill(thrower,"throwing",9); main._set_skill(thrower,"melee",0)
+	victim["tribe"]=1; victim["pos"]=Vector2(1040,1000); victim["task"]="idle"; victim["state"]="idle"
+	var vhp: float = victim["hp"]
+	main._launch_projectile(thrower,victim["pos"],victim["id"],"villager")
+	for i in 90:
+		main._update_projectiles(1.0/30.0)
+		if main.projectiles.is_empty(): break
+	print("throwing dmg hp ",vhp,"->",victim["hp"])
+	assert(vhp-victim["hp"]>=3.0, "throwing skill in projectile damage")
 	# scale test
 	main.start_level(11)
 	for i in 900:

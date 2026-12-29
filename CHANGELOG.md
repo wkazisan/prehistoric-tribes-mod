@@ -1,5 +1,63 @@
 # Changelog
 
+## 2026-12-29 — OpenCode/FreeAI verified fixes (fix-v7)
+- Report: analysis/OPENCODE-ANALYSIS-CHECK.md (OpenCode vs FreeAI
+  accepted/rejected/uncertain; FreeAI 12 priorities per-item table).
+- Carryover id remap (spouse/spouses/home/chief), no role/marriage
+  re-roll on carryover levels.
+- Building placement validity (footprint water/overlap/blocked),
+  pay last, player + enemy; bridge/trap validity first.
+- Eat loop: no-food mood -5 + loop guard, kitchen seat cap.
+- Save breed_cooldown/enemy_stock_stage/verdict; autosave load no
+  longer stuck in game_over.
+- Shaman baby magic obeys breeding rules (cooldown/10-pair/hut/
+  mood/marriage); refusal costs no medicine.
+- Progressive upgrade payment with worker + cancel upgrade/repair
+  (upgrade refund). Enemy upgrade progressive too.
+- Form Up + Villagers/Info commands.
+- Nursery graduation weapon/wait (PLAN 14); cage/release by worker,
+  children mood near caged tiger (PLAN 32).
+- Throwing skill in projectile damage (throwing/3 + weapon bonus).
+
+## 2026-12-29 — Claude analysis check + fundamental-rules audit (fix-v6)
+- Report: analysis/CLAUDE-ANALYSIS-CHECK.md. Stone cost 0/5/0,
+  inside-slot capacity (rec138) + building mood bonus, repair
+  progressive cost, upgrade eject/no-full-heal.
+- Demolish/get out/dismiss/back to work/unload commands; player
+  disco need, mood<=5 quit work.
+- Hunger/tired per-task drain, full mood formula, chief-death -25
+  adults only, healthy regen, shaman passive +2.
+- Heal/defence spells original; age rec97/rec98 + death at 100;
+  disease counter spread + protection block.
+- Breeding cooldown/60%/10 pairs/hut<=1/spouse mood; enemy weapon
+  stock rec277/278; node regen, carcass->bones, stage dots.
+- New systems audited to fundamental rules: marriage/Father/hut,
+  rice cargo cap, slot-0 cook/armourer/shopkeeper, slaughter via
+  carcass, bridge/trap cost+worker, drum cooldown/radius,
+  psychology never overrides orders/roles.
+
+## 2026-12-29 — Deep logic fix (fix-v5)
+- Stone/terrain: K=4 scatter per original tile (nodes K=2), decor
+  never becomes stone, cliff stays cliff, zoom 3. Stone = 4x original
+  count, no carpet. Detail: analysis/FIX-V5.md.
+- Level stock from data, no forced full town, q3 exactly 10,
+  q1/q6 campaign carryover, wild animals from level data.
+- Enemy build order + upgrade/repair AI tick, free income removed,
+  walking raids, wave formula x/2+rand(x+1) with skill cap/filter.
+- Per-level win rules (q0/q11 winnable), deterministic capture
+  q3/zamindari only, wave survived = attackers gone.
+- Save/load round-trip v2 (chief/captured/waves/elapsed/next_id/
+  nodes/camera), mission-end autosave.
+- Real projectiles with lead/parabola/landing impact, original
+  damage formulas, damage numbers, counter-attack, tower guard throws.
+- Nine skills with caps 5/7/10, weapon-required training.
+- Slot reservation + slot-0 roles, courtyard workers visible,
+  eat/sleep/deposit enter, mood refuse player-only + Call Arms,
+  child orders blocked, enemy child carry, resume after needs.
+- Gather: no thin-air resource, bones/meat/fish node kinds, cargo
+  labour+2 cap 3 chief x3/2, real-store deposit, cook +1 total,
+  carcass decay to bones.
+
 ## 2026-12-29 — Logic audit fix + housing/menu/terrain (fix-v4)
 - Audit: analysis/LOGIC-AUDIT.md. Restored wave attack, needs, birth,
   meat/bone gather, cargo 2-3, cook +1, worker capacity, child no
