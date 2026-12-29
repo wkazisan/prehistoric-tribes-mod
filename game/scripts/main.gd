@@ -8,7 +8,9 @@ extends Node2D
 
 const MAP_W := 384
 const MAP_H := 384
-const TILE := 24  # pixels per tile at zoom 1 (original sprites scaled up)
+const TILE_W := 22  # original tile size 22x16 (proven, STAGE0.md)
+const TILE_H := 16
+const TILE_ANCHOR := Vector2(22, 48)  # anchor inside exact tile PNGs
 
 # Terrain ids
 const T_GRASS := 0
@@ -27,8 +29,9 @@ const TERRAIN_COLORS := {
 
 var terrain: PackedByteArray = PackedByteArray()
 var explored: PackedByteArray = PackedByteArray()
-var terrain_tex: Dictionary = {}  # terrain id -> Texture2D (optional)
-var villager_tex: Texture2D = null
+var tile_tex: Dictionary = {}  # original tile id -> Texture2D (exact render)
+var tile_id: PackedByteArray = PackedByteArray()  # per-cell original tile id
+var villager_frames: Array = []  # 4 direction frames, native 12x25
 
 # Villager data (parallel arrays)
 var v_pos: Array[Vector2] = []
@@ -55,11 +58,12 @@ const NAMES := ["Uurka", "Mog", "Tara", "Boro", "Kala", "Nila", "Rok", "Sima",
 func _ready() -> void:
 	rng.seed = 2008
 	_generate_map()
+	_assign_tile_ids()
 	_load_assets()
 	_spawn_villagers(24)
 	camera = Camera2D.new()
-	camera.position = Vector2(MAP_W, MAP_H) * TILE * 0.5
-	camera.zoom = Vector2(1.4, 1.4)
+	camera.position = Vector2(MAP_W * TILE_W, MAP_H * TILE_H) * 0.5
+	camera.zoom = Vector2(3, 3)  # integer zoom = pixel-perfect
 	add_child(camera)
 	camera.make_current()
 	_build_hud()
@@ -104,16 +108,51 @@ func _generate_map() -> void:
 				terrain[y * MAP_W + x] = T_GRASS
 
 
+func _assign_tile_ids() -> void:
+	# Original tile ids with variation + edges (STAGE0.md mapping).
+	tile_id.resize(MAP_W * MAP_H)
+	for y in MAP_H:
+		for x in MAP_W:
+			var i := y * MAP_W + x
+			var h := (x * 73856093) ^ (y * 19349663)
+			var t: int = terrain[i]
+			var id := 0
+			match t:
+				T_GRASS:
+					id = absi(h) % 3
+					if absi(h >> 4) % 9 == 0:
+						id = 76 + absi(h >> 8) % 39  # pebbles/flowers decor
+					if _near(x, y, T_WATER):
+						id = 29 + absi(h >> 3) % 12  # shoreline
+					elif _near(x, y, T_SAND):
+						id = 9 + absi(h >> 3) % 16  # grass/dirt edge
+				T_SAND: id = 3 + absi(h) % 3
+				T_WATER: id = 6 + absi(h) % 3
+				T_FOREST: id = 183 + absi(h) % 49  # full trees
+				T_STONE: id = 63 + absi(h) % 13  # stone piles
+			tile_id[i] = id
+
+
+func _near(x: int, y: int, t: int) -> bool:
+	for d in [Vector2i(1,0), Vector2i(-1,0), Vector2i(0,1), Vector2i(0,-1)]:
+		var nx: int = x + d.x
+		var ny: int = y + d.y
+		if nx >= 0 and ny >= 0 and nx < MAP_W and ny < MAP_H \
+				and terrain[ny * MAP_W + nx] == t:
+			return true
+	return false
+
+
 func _load_assets() -> void:
-	# Original sprites live in assets_local/ (gitignored). If absent the
-	# game still runs with flat colours — see README.md.
-	var mapping := _read_asset_mapping()
-	for key in mapping.get("terrain", {}):
-		var tex := _load_tex(str(mapping["terrain"][key]))
+	# Exact original tiles + villager frames from assets_local/ (gitignored).
+	for id in 243:
+		var tex := _load_tex("res://assets_local/tiles_exact/tile_%03d.png" % id)
 		if tex:
-			terrain_tex[int(key)] = tex
-	if mapping.has("villager"):
-		villager_tex = _load_tex(str(mapping["villager"]))
+			tile_tex[id] = tex
+	for i in 4:
+		var tex := _load_tex("res://assets_local/villager/frame%d.png" % i)
+		if tex:
+			villager_frames.append(tex)
 
 
 func _read_asset_mapping() -> Dictionary:
@@ -135,9 +174,9 @@ func _load_tex(path: String) -> Texture2D:
 
 
 func _spawn_villagers(count: int) -> void:
-	var c := Vector2(MAP_W, MAP_H) * TILE * 0.5
+	var c := Vector2(MAP_W * TILE_W, MAP_H * TILE_H) * 0.5
 	for i in count:
-		var p := c + Vector2(rng.randf_range(-160, 160), rng.randf_range(-160, 160))
+		var p := c + Vector2(rng.randf_range(-110, 110), rng.randf_range(-80, 80))
 		v_pos.append(p)
 		v_target.append(p)
 		v_has_target.append(false)
@@ -188,8 +227,8 @@ func _refresh_minimap() -> void:
 				col = Color(0.05, 0.05, 0.05)
 			img.set_pixel(x, y, col)
 	for p in v_pos:
-		var tx := clampi(int(p.x / TILE), 0, MAP_W - 1)
-		var ty := clampi(int(p.y / TILE), 0, MAP_H - 1)
+		var tx := clampi(int(p.x / TILE_W), 0, MAP_W - 1)
+		var ty := clampi(int(p.y / TILE_H), 0, MAP_H - 1)
 		img.set_pixel(tx, ty, Color.WHITE)
 	minimap.texture = ImageTexture.create_from_image(img)
 
@@ -197,8 +236,8 @@ func _refresh_minimap() -> void:
 func _update_fog() -> void:
 	var radius := 18
 	for p in v_pos:
-		var cx := int(p.x / TILE)
-		var cy := int(p.y / TILE)
+		var cx := int(p.x / TILE_W)
+		var cy := int(p.y / TILE_H)
 		for y in range(maxi(0, cy - radius), mini(MAP_H, cy + radius + 1)):
 			for x in range(maxi(0, cx - radius), mini(MAP_W, cx + radius + 1)):
 				if Vector2(x - cx, y - cy).length() <= radius:
@@ -223,7 +262,7 @@ func _process(delta: float) -> void:
 		_clamp_camera()
 		queue_redraw()
 	# Villagers walk to targets; idle ones wander a little (original habit).
-	var speed := 55.0
+	var speed := 38.0  # native px/s, original pace
 	var moved := false
 	for i in v_pos.size():
 		if v_has_target[i]:
@@ -234,7 +273,7 @@ func _process(delta: float) -> void:
 				v_pos[i] += to.normalized() * speed * delta
 				moved = true
 		elif rng.randf() < delta * 0.05:
-			v_target[i] = v_pos[i] + Vector2(rng.randf_range(-120, 120), rng.randf_range(-120, 120))
+			v_target[i] = v_pos[i] + Vector2(rng.randf_range(-88, 88), rng.randf_range(-64, 64))
 			v_has_target[i] = true
 	if moved:
 		fog_timer -= delta
@@ -245,18 +284,20 @@ func _process(delta: float) -> void:
 
 
 func _clamp_camera() -> void:
-	camera.position.x = clampf(camera.position.x, 0, MAP_W * TILE)
-	camera.position.y = clampf(camera.position.y, 0, MAP_H * TILE)
+	camera.position.x = clampf(camera.position.x, 0, MAP_W * TILE_W)
+	camera.position.y = clampf(camera.position.y, 0, MAP_H * TILE_H)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
-			camera.zoom = (camera.zoom * 1.12).clamp(Vector2(0.35, 0.35), Vector2(3.5, 3.5))
+			var z := clampf(roundf(camera.zoom.x) + 1.0, 1.0, 6.0)
+			camera.zoom = Vector2(z, z)
 			queue_redraw()
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
-			camera.zoom = (camera.zoom / 1.12).clamp(Vector2(0.35, 0.35), Vector2(3.5, 3.5))
+			var z := clampf(roundf(camera.zoom.x) - 1.0, 1.0, 6.0)
+			camera.zoom = Vector2(z, z)
 			queue_redraw()
 		elif mb.button_index == MOUSE_BUTTON_MIDDLE:
 			dragging = mb.pressed
@@ -276,7 +317,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _select_at(world: Vector2) -> void:
 	var best := -1
-	var best_d := 28.0
+	var best_d := 16.0
 	for i in v_pos.size():
 		var d := v_pos[i].distance_to(world)
 		if d < best_d:
@@ -290,34 +331,41 @@ func _select_at(world: Vector2) -> void:
 func _draw() -> void:
 	var vp := get_viewport_rect().size / camera.zoom.x
 	var origin := camera.position - vp * 0.5
-	var x0 := clampi(int(origin.x / TILE) - 1, 0, MAP_W - 1)
-	var y0 := clampi(int(origin.y / TILE) - 1, 0, MAP_H - 1)
-	var x1 := clampi(int((origin.x + vp.x) / TILE) + 1, 0, MAP_W - 1)
-	var y1 := clampi(int((origin.y + vp.y) / TILE) + 1, 0, MAP_H - 1)
+	var x0 := clampi(int(origin.x / TILE_W) - 2, 0, MAP_W - 1)
+	var y0 := clampi(int(origin.y / TILE_H) - 2, 0, MAP_H - 1)
+	var x1 := clampi(int((origin.x + vp.x) / TILE_W) + 2, 0, MAP_W - 1)
+	var y1 := clampi(int((origin.y + vp.y) / TILE_H) + 4, 0, MAP_H - 1)
+	# Ground pass: exact original tiles (22x16), native size, no scaling.
 	for y in range(y0, y1 + 1):
 		for x in range(x0, x1 + 1):
 			var i := y * MAP_W + x
-			var rect := Rect2(x * TILE, y * TILE, TILE, TILE)
+			var pos := Vector2(x * TILE_W, y * TILE_H)
 			if explored[i] == 0:
-				draw_rect(rect, Color(0.04, 0.04, 0.06))
+				draw_rect(Rect2(pos, Vector2(TILE_W, TILE_H)), Color(0.04, 0.04, 0.06))
 				continue
-			var t: int = terrain[i]
-			if terrain_tex.has(t):
-				draw_texture_rect(terrain_tex[t], rect, false)
+			var id: int = tile_id[i]
+			if tile_tex.has(id):
+				draw_texture(tile_tex[id], pos - TILE_ANCHOR)
 			else:
-				draw_rect(rect, TERRAIN_COLORS[t])
-				if t == T_FOREST:
-					draw_circle(rect.get_center(), 7.0, Color(0.10, 0.28, 0.12))
+				draw_rect(Rect2(pos, Vector2(TILE_W, TILE_H)), TERRAIN_COLORS[terrain[i]])
+	# Villagers (native 12x25, ~1 tile wide, 1.5 tiles tall as original).
 	for i in v_pos.size():
 		var p: Vector2 = v_pos[i]
-		if p.x < origin.x - 32 or p.y < origin.y - 32 \
-				or p.x > origin.x + vp.x + 32 or p.y > origin.y + vp.y + 32:
+		if p.x < origin.x - 24 or p.y < origin.y - 32 \
+				or p.x > origin.x + vp.x + 24 or p.y > origin.y + vp.y + 24:
 			continue
 		if i == selected:
-			draw_arc(p, 16.0, 0, TAU, 32, Color.YELLOW, 2.0)
-		if villager_tex:
-			var s := villager_tex.get_size()
-			draw_texture(villager_tex, p - Vector2(s.x * 0.5, s.y))
+			draw_arc(p, 9.0, 0, TAU, 24, Color.YELLOW, 1.0)
+		if villager_frames.size() == 4:
+			var dir := 2
+			if v_has_target[i]:
+				var to: Vector2 = v_target[i] - p
+				if absf(to.x) > absf(to.y):
+					dir = 0 if to.x < 0 else 1
+				else:
+					dir = 3 if to.y < 0 else 2
+			var bob := -1.0 if v_has_target[i] and int(Time.get_ticks_msec() / 180 + i) % 2 == 0 else 0.0
+			draw_texture(villager_frames[dir], p + Vector2(-6, -24 + bob))
 		else:
-			draw_circle(p + Vector2(0, -10), 6.0, Color(0.85, 0.62, 0.42))
-			draw_rect(Rect2(p.x - 5, p.y - 4, 10, 14), Color(0.55, 0.35, 0.20))
+			draw_circle(p + Vector2(0, -18), 4.0, Color(0.85, 0.62, 0.42))
+			draw_rect(Rect2(p.x - 4, p.y - 14, 8, 14), Color(0.55, 0.35, 0.20))
