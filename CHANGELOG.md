@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-29 — Playtest video fix pass (fix-v3)
+
+- Night/fog: dark-blue tint + building/torch light radius, never pure
+  black on explored land; 180s day cycle; camera viewport clamped to map.
+- Terrain: category-preserving tile jitter (grass/dirt/water no longer
+  bleed into each other), directional boundary tiles become base terrain
+  at 4x, organic border wobble + original decor, round clearings.
+- HUD: parchment + original resource icons, message strip, visible
+  parchment action bar, framed minimap with camera rectangle.
+- Original-code values: needs drain 35/65/100 ticks, thresholds 20/30,
+  mood every 32 ticks, animal species HP/damage, wave base/max table,
+  hard +1, chief-death mood -25, wild animal cap 22.
+- Drum alert cooldown, unarmed flee, armed defend; disease rarer/slower.
+- Default zoom 4 (min 2), task icons original 11px size/set.
+
+
 ## 2026-12-29 — Villager animation + drag select (playtest v2)
 
 - Villagers now use the original pd0 animation table: 8 directions,

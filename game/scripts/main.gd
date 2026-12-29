@@ -61,6 +61,7 @@ const WEAPONS := {
 	"bone knife":{"cost":[0,0,2],"dmg":4,"range":14},"sling":{"cost":[1,1,0],"dmg":3,"range":110},
 	"torch":{"cost":[2,0,0],"dmg":3,"range":14},"bamboo spear":{"cost":[3,1,0],"dmg":5,"range":60},
 }
+const WAVE_TABLE := [[2,4],[2,4],[2,5],[0,0],[3,6],[3,7],[3,7],[3,7],[3,7],[3,7],[3,7],[3,7]]
 const RECIPES := ["plain rice","meat-rice","fish-rice","jungle fruit"]
 const NAMES_M := ["Uurka","Mog","Boro","Kala","Rok","Joro","Goro","Tuku","Babu","Duma",
 	"Koro","Pako","Rudo","Tamo","Vek","Zoro","Hanu","Miro","Sago","Turo"]
@@ -121,6 +122,10 @@ var info_label: Label
 var menu_panel: PanelContainer
 var build_panel: PanelContainer
 var minimap: TextureRect
+var hud_values := {}
+var msg_label: Label
+var last_drum_time := -100.0
+var last_disease_time := -100.0
 var music_player: AudioStreamPlayer
 var music_track := 0
 var timers := {"ai":0.0,"event":5.0,"spawn":8.0,"fog":0.0,"hud":0.0,"wave":90.0,"psych":7.0}
@@ -137,7 +142,7 @@ func _ready() -> void:
 	_load_settings()
 	_load_assets()
 	camera = Camera2D.new()
-	camera.zoom = Vector2(3,3)
+	camera.zoom = Vector2(4,4)
 	add_child(camera)
 	camera.make_current()
 	music_player = AudioStreamPlayer.new()
@@ -147,11 +152,20 @@ func _ready() -> void:
 	_show_main_menu()
 	_play_music()
 	var args := OS.get_cmdline_user_args()
-	if "--screenshot" in args:
+	if "--screenshot" in args or "--shot-day" in args or "--shot-night" in args or "--shot-village" in args:
 		start_level(11)
 		_showcase()
+		if "--shot-night" in args:
+			sim_time = 140.0  # deep night in 180s day cycle
+			_refresh_hud()
+		if "--shot-village" in args:
+			camera.zoom = Vector2(4,4)
+			_clamp_camera()
 		await get_tree().create_timer(2.0).timeout
-		get_viewport().get_texture().get_image().save_png("res://screenshot.png")
+		var shot := "res://screenshot.png"
+		for a in args:
+			if a.begins_with("--shot-out="): shot = a.trim_prefix("--shot-out=")
+		get_viewport().get_texture().get_image().save_png(shot)
 		get_tree().quit()
 	elif "--autostart" in args:
 		start_level(11)
@@ -196,7 +210,12 @@ func _load_assets() -> void:
 		"marry":"task_bubble_love_hearts","wedding":"task_bubble_love_hearts",
 		"heal":"task_bubble_heal_cross","fight":"task_bubble_weapon_club",
 		"guard":"task_cat16_eyes","scout":"task_cat16_eyes","train":"task_cat14_spear",
-		"craft":"task_cat08_axe","rice":"task_cat06_mushroom","herd":"task_cat11_animal_head"}
+		"craft":"task_cat08_axe","rice":"task_cat06_mushroom","herd":"task_cat11_animal_head",
+		"pray":"task_bubble_happy","bury":"task_cat10_tent","funeral":"task_cat10_tent",
+		"shop":"task_cat07_basket","bath":"task_cat04_fish_water","spell":"task_bubble_heal_cross",
+		"medicine":"task_cat06_mushroom","bridge":"task_cat08_axe","flee":"task_bubble_angry",
+		"story":"task_bubble_happy2","quarrel":"task_bubble_angry","steal":"task_cat07_basket",
+		"slaughter":"task_cat03_meat","restock":"task_cat15_fish","milk":"task_cat01_pot",}
 	for task in TASK_ICON.keys():
 		var t := _first_tex(["res://assets_local/icons/%s.png" % icon_map.get(task,""),
 			"res://assets_local/icons/task_%s.png" % task,
@@ -259,38 +278,102 @@ func _save_settings() -> void:
 func _btn(parent: Control, text: String, fn: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
+	_style_btn(b)
 	b.pressed.connect(fn)
 	parent.add_child(b)
 	return b
 
+func _parchment(bg: Color = Color(0.87,0.74,0.50,0.96)) -> StyleBoxFlat:
+	var st := StyleBoxFlat.new()
+	st.bg_color = bg
+	st.border_color = Color(0.42,0.28,0.14)
+	st.set_border_width_all(2)
+	st.set_corner_radius_all(4)
+	st.set_content_margin_all(6)
+	return st
+
+func _style_btn(b: Button) -> void:
+	b.add_theme_stylebox_override("normal", _parchment(Color(0.82,0.68,0.44,0.97)))
+	b.add_theme_stylebox_override("hover", _parchment(Color(0.92,0.78,0.52,0.97)))
+	b.add_theme_stylebox_override("pressed", _parchment(Color(0.72,0.56,0.34,0.97)))
+	b.add_theme_color_override("font_color", Color(0.25,0.16,0.08))
+	b.add_theme_color_override("font_hover_color", Color(0.18,0.11,0.05))
+	b.add_theme_font_size_override("font_size", 15)
+
 func _build_ui() -> void:
 	ui_layer = CanvasLayer.new()
 	add_child(ui_layer)
+	# Top parchment HUD with original resource icons (original game style).
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	panel.add_theme_stylebox_override("panel", _parchment())
 	ui_layer.add_child(panel)
+	var hud_row := HBoxContainer.new()
+	hud_row.add_theme_constant_override("separation", 10)
+	panel.add_child(hud_row)
+	var items := [["food","hud_basket_food"],["cooked","hud_cooked_food"],
+		["wood","hud_wood_logs"],["stone","hud_stone_pile"],["bones","hud_bones_pile"],
+		["rice","task_cat07_basket"],["people","gender_male"]]
+	for it in items:
+		var tr := TextureRect.new()
+		tr.texture = _load_tex("res://assets_local/icons/%s.png" % it[1])
+		tr.custom_minimum_size = Vector2(22,22)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		hud_row.add_child(tr)
+		var val := Label.new()
+		val.add_theme_font_size_override("font_size", 18)
+		val.add_theme_color_override("font_color", Color(0.25,0.16,0.08))
+		hud_row.add_child(val)
+		hud_values[it[0]] = val
 	hud_label = Label.new()
 	hud_label.add_theme_font_size_override("font_size", 18)
-	panel.add_child(hud_label)
+	hud_label.add_theme_color_override("font_color", Color(0.25,0.16,0.08))
+	hud_row.add_child(hud_label)
+	# Selected-villager info, parchment, only when there is something to say.
 	info_label = Label.new()
-	info_label.position = Vector2(12, 40)
+	info_label.position = Vector2(12, 48)
 	info_label.add_theme_font_size_override("font_size", 15)
-	info_label.add_theme_color_override("font_shadow_color", Color.BLACK)
-	info_label.add_theme_constant_override("shadow_offset_x", 1)
-	info_label.add_theme_constant_override("shadow_offset_y", 1)
+	info_label.add_theme_color_override("font_color", Color(0.25,0.16,0.08))
+	info_label.add_theme_stylebox_override("normal", _parchment(Color(0.87,0.74,0.50,0.88)))
+	info_label.visible = false
 	ui_layer.add_child(info_label)
+	# Message line, original style: parchment strip above the action bar.
+	msg_label = Label.new()
+	msg_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	msg_label.position = Vector2(-320,-92)
+	msg_label.size = Vector2(640,30)
+	msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	msg_label.add_theme_font_size_override("font_size", 17)
+	msg_label.add_theme_color_override("font_color", Color(0.35,0.12,0.05))
+	msg_label.add_theme_stylebox_override("normal", _parchment(Color(0.90,0.78,0.54,0.92)))
+	msg_label.visible = false
+	ui_layer.add_child(msg_label)
+	# Minimap in a parchment frame, above the action bar.
+	var mm_frame := PanelContainer.new()
+	mm_frame.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	mm_frame.position = Vector2(-196,-244)
+	mm_frame.size = Vector2(184,184)
+	mm_frame.add_theme_stylebox_override("panel", _parchment())
+	ui_layer.add_child(mm_frame)
 	minimap = TextureRect.new()
-	minimap.custom_minimum_size = Vector2(176,176)
-	minimap.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	minimap.position = Vector2(-188,-188)
+	minimap.custom_minimum_size = Vector2(172,172)
 	minimap.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	minimap.stretch_mode = TextureRect.STRETCH_SCALE
-	ui_layer.add_child(minimap)
-	# Bottom action bar
+	minimap.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	mm_frame.add_child(minimap)
+	# Bottom action bar (visible, parchment).
+	var bar_panel := PanelContainer.new()
+	bar_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	bar_panel.offset_top = -52
+	bar_panel.offset_bottom = 0
+	bar_panel.add_theme_stylebox_override("panel", _parchment())
+	ui_layer.add_child(bar_panel)
 	var bar := HBoxContainer.new()
-	bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	ui_layer.add_child(bar)
+	bar.add_theme_constant_override("separation", 4)
+	bar_panel.add_child(bar)
 	_btn(bar, "Build", func(): build_panel.visible = not build_panel.visible)
 	_btn(bar, "Food", func(): _action_order("food"))
 	_btn(bar, "Wood", func(): _action_order("wood"))
@@ -307,15 +390,19 @@ func _build_ui() -> void:
 	_btn(bar, "Bath", func(): _action_order("bath"))
 	_btn(bar, "Spell", func(): _cycle_spell())
 	_btn(bar, "Pause", func(): _toggle_pause_menu())
+	for c in bar.get_children():
+		if c is Button: _style_btn(c)
 	# Build panel
 	build_panel = PanelContainer.new()
 	build_panel.position = Vector2(12, 150)
 	build_panel.visible = false
+	build_panel.add_theme_stylebox_override("panel", _parchment())
 	ui_layer.add_child(build_panel)
 	var bv := VBoxContainer.new()
 	build_panel.add_child(bv)
 	var bl := Label.new()
 	bl.text = "Build (click, then click land)"
+	bl.add_theme_color_override("font_color", Color(0.25,0.16,0.08))
 	bv.add_child(bl)
 	for bname in BUILD_ORDER:
 		var d: Dictionary = BUILDINGS[bname]
@@ -327,8 +414,11 @@ func _build_ui() -> void:
 	_btn(bv, "Repair selected building", func(): _repair_selected())
 	_btn(bv, "Recipe: next", func(): _cycle_recipe())
 	_btn(bv, "Craft weapon: next", func(): _cycle_craft())
+	for c in bv.get_children():
+		if c is Button: _style_btn(c)
 	menu_panel = PanelContainer.new()
 	menu_panel.set_anchors_preset(Control.PRESET_CENTER)
+	menu_panel.add_theme_stylebox_override("panel", _parchment())
 	ui_layer.add_child(menu_panel)
 
 func _menu_box(title: String) -> VBoxContainer:
@@ -448,7 +538,10 @@ func start_level(idx: int) -> void:
 	build_panel.visible = false
 	in_game = true
 	paused = false
-	sim_time = 18.0
+	sim_time = 36.0  # morning; 180s day cycle, 60s = 1 year
+	timers["wave"] = 210.0
+	last_drum_time = -100.0
+	last_disease_time = -100.0
 	game_over = ""
 	captured = false
 	waves_survived = 0
@@ -464,7 +557,10 @@ func start_level(idx: int) -> void:
 		pass
 	else:
 		_generate_themed_map(str(lv.get("theme","kingdoms")))
+	_organic_terrain()
 	_finish_level_setup()
+	camera.zoom = Vector2(4,4)
+	_clamp_camera()
 	_update_fog()
 	_refresh_minimap()
 	_refresh_hud()
@@ -475,6 +571,73 @@ func _new_stock() -> Dictionary:
 	return {"cooked":20,"food":60,"wood":120,"stone":80,"bones":20,"rice":20,
 		"fruit":20,"fish":10,"meat":10,"milk":0,"leather":0,"vines":0,"medicine":5,
 		"alcohol":0,"weapons":{"club":3,"spear":2}}
+
+func _hash2(x: int, y: int, salt: int = 0) -> int:
+	return absi((x*73856093) ^ (y*19349663) ^ (salt*83492791) ^ (x*y*2971215073))
+
+func _terrain_cat(id: int) -> int:
+	# 0 grass, 1 dirt, 2 water, 3 other (trees/rocks/nodes/decor handled apart)
+	if id <= 2 or (id >= 9 and id <= 28) or (id >= 76 and id <= 114): return 0
+	if (id >= 3 and id <= 5) or (id >= 115 and id <= 134): return 1
+	if (id >= 6 and id <= 8) or (id >= 29 and id <= 40) or (id >= 166 and id <= 172): return 2
+	return 3
+
+func _variant(cat: int, x: int, y: int) -> int:
+	# Category-preserving original variant (grass 0-2, dirt 3-5, water 6-8).
+	return cat*3 + _hash2(x,y,cat) % 3
+
+func _organic_terrain() -> void:
+	# Break 4x block scaling: wobble category borders, then original
+	# boundary/shore/decor tiles (9-28 grass edges, 29-40 shoreline,
+	# 76-114 grass decor, 128-134 dirt decor, 166-172 reeds).
+	var protected := PackedByteArray()
+	protected.resize(map_w*map_h)
+	for b in buildings:
+		var d: Dictionary = BUILDINGS[b["type"]]
+		for yy in range(b["tile"].y-1, b["tile"].y+int(d["h"])+1):
+			for xx in range(b["tile"].x-1, b["tile"].x+int(d["w"])+1):
+				if xx>=0 and yy>=0 and xx<map_w and yy<map_h:
+					protected[yy*map_w+xx] = 1
+	var src := tile_id.duplicate()
+	for y in range(1,map_h-1):
+		for x in range(1,map_w-1):
+			var i := y*map_w+x
+			var id: int = src[i]
+			if id > 8 or protected[i]: continue
+			var cat := _terrain_cat(id)
+			var counts := [0,0,0]
+			for o in [Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1),
+					Vector2i(1,1),Vector2i(-1,-1),Vector2i(1,-1),Vector2i(-1,1)]:
+				var nc := _terrain_cat(src[(y+o.y)*map_w+x+o.x])
+				if nc < 3: counts[nc] += 1
+			var best := cat
+			for c in 3:
+				if counts[c] > counts[best]: best = c
+			if best != cat and counts[best] >= 3 and _hash2(x,y,9) % 100 < 55:
+				tile_id[i] = _variant(best,x,y)
+	src = tile_id.duplicate()
+	for y in range(1,map_h-1):
+		for x in range(1,map_w-1):
+			var i := y*map_w+x
+			var id: int = src[i]
+			if id > 8 or protected[i]: continue
+			var cat := _terrain_cat(id)
+			var adj := [false,false,false]
+			for o in [Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]:
+				var nc := _terrain_cat(src[(y+o.y)*map_w+x+o.x])
+				if nc < 3: adj[nc] = true
+			var h := _hash2(x,y,21)
+			if cat == 0:
+				if h % 19 == 0: tile_id[i] = 95 + h % 20   # flowers
+				elif h % 23 == 0: tile_id[i] = 76 + h % 19   # pebbles/dark patch
+				else: tile_id[i] = _variant(0,x,y)
+			elif cat == 1:
+				if h % 17 == 0: tile_id[i] = 128 + h % 7     # dirt pebbles
+				else: tile_id[i] = _variant(1,x,y)
+			elif cat == 2:
+				if (adj[0] or adj[1]) and h % 4 == 0: tile_id[i] = 166 + h % 7  # shore reeds
+				elif h % 29 == 0: tile_id[i] = 166 + h % 7     # reeds/lily
+				else: tile_id[i] = _variant(2,x,y)
 
 func _load_original_level(q: int) -> bool:
 	var path := "res://assets_local/levels/q%d.json" % q
@@ -492,11 +655,18 @@ func _load_original_level(q: int) -> bool:
 	for y in oh:
 		for x in ow:
 			var id := int(tiles[y*ow+x])
+			# Directional boundary/shore tiles (9-40) become base terrain at
+			# 4x scale; _organic_terrain re-creates organic edges. Keeping
+			# them as 4x4 blocks made the checkerboard in playtest video.
+			if id >= 9 and id <= 28: id = 0
+			elif id >= 29 and id <= 40: id = 6
 			for dy in SCALE:
 				for dx in SCALE:
 					var nid := id
 					if id <= 8:
-						nid = id + ((x*7+y*13+dx+dy*3) % 3)  # original load jitter
+						# Original load jitter, category-preserving: grass
+						# must stay grass, dirt dirt, water water.
+						nid = _variant(_terrain_cat(id), x*SCALE+dx, y*SCALE+dy)
 					tile_id[(y*SCALE+dy)*map_w + x*SCALE+dx] = nid
 	var setup: Dictionary = data.get("setup", {})
 	# Player carryover levels q1/q6: give a starting village (original carries over).
@@ -536,19 +706,19 @@ func _generate_themed_map(theme: String) -> void:
 	for y in map_h:
 		for x in map_w:
 			var n := noise.get_noise_2d(x,y)
-			var id := (x+y) % 3
+			var id := _variant(0,x,y)
 			if theme == "delta" and (abs(x-map_w/2) < 7 or abs(x-y) < 5 or abs(x+y-map_w) < 5):
-				id = 6 + (x+y)%3
+				id = _variant(2,x,y)
 			elif theme == "kingdoms" and abs(x-map_w/2) < 8:
-				id = 6 + (x+y)%3
+				id = _variant(2,x,y)
 			elif theme == "island" and Vector2(x-map_w/2,y-map_h/2).length() > map_w*0.34:
-				id = 6 + (x+y)%3
-			elif n < -0.45: id = 6 + (x+y)%3
-			elif n < -0.36: id = 3 + (x+y)%3
+				id = _variant(2,x,y)
+			elif n < -0.45: id = _variant(2,x,y)
+			elif n + float(_hash2(x,y,5)%21-10)*0.004 < -0.36: id = _variant(1,x,y)
 			elif forest.get_noise_2d(x,y) > (0.05 if theme=="tiger" else 0.30):
-				id = 183 + absi(x*31+y*17) % 49
-			elif n > 0.58: id = 63 + absi(x+y) % 13
-			elif absi(x*73856093 ^ y*19349663) % 23 == 0: id = 95 + absi(x+y) % 20
+				id = 183 + _hash2(x,y,7) % 49
+			elif n > 0.58: id = 63 + _hash2(x,y,11) % 13
+			elif _hash2(x,y,13) % 23 == 0: id = 95 + _hash2(x,y,13) % 20
 			tile_id[y*map_w+x] = id
 	# Resource nodes sprinkled like original spawn tiles.
 	for i in 260:
@@ -589,10 +759,13 @@ func _place_village(tribe: int, c: Vector2i, people: int, full: bool) -> void:
 			rng.randi_range(14,45), i%4==0)
 
 func _clear_area(c: Vector2i, r: int) -> void:
+	# Organic round clearing, not a square.
 	for y in range(maxi(1,c.y-r), mini(map_h-1,c.y+r)):
 		for x in range(maxi(1,c.x-r), mini(map_w-1,c.x+r)):
+			var rr := float(r) * (0.82 + float(_hash2(x,y,31)%36)/100.0)
+			if Vector2(x-c.x,y-c.y).length() > rr: continue
 			if tile_id[y*map_w+x] >= 175 or _is_water(x,y):
-				tile_id[y*map_w+x] = (x+y)%3
+				tile_id[y*map_w+x] = _variant(0,x,y)
 
 func _finish_level_setup() -> void:
 	_register_nodes()
@@ -623,7 +796,7 @@ func _finish_level_setup() -> void:
 			fields.append({"pos":c+Vector2(-140+i*26, 90),"stage":rng.randf_range(0.2,0.9),"tribe":tribe,"cursed":false})
 		_assign_roles(tribe)
 	# Wild animals respawn homes in jungle.
-	for i in 26:
+	for i in 18:
 		var p := _random_land()
 		_add_animal(["deer","boar","deer","boar","tiger"][i%5], p, -1)
 	camera.position = _village_center(0)
@@ -741,12 +914,12 @@ func _add_villager(tribe: int, pos: Vector2, age: int, armed: bool) -> Dictionar
 	return v
 
 func _add_animal(kind: String, pos: Vector2, tribe: int) -> Dictionary:
-	var stats := {"deer":[30,2],"boar":[30,3],"tiger":[50,5],"saber":[50,5],
+	var stats := {"deer":[20,0],"boar":[30,2],"tiger":[50,4],"saber":[50,4],
 		"cow":[40,0],"buffalo":[55,0],"goat":[20,0],"small":[20,0]}
 	var s: Array = stats.get(kind,[30,0])
 	var a := {"id":next_id,"kind":kind,"pos":pos,"target":pos,"tribe":tribe,
 		"hp":float(s[0]),"dmg":float(s[1]),"age":rng.randf_range(2,8),"timer":rng.randf_range(1,4),
-		"dir":2,"walk":0.0,"alive":true,"caged":false,"milk":1.0,"home":pos}
+		"dir":2,"walk":0.0,"alive":true,"caged":false,"milk":1.0,"home":pos,"bite_cd":0.0}
 	next_id += 1
 	animals.append(a)
 	return a
@@ -1112,8 +1285,12 @@ func _camera_process(delta: float) -> void:
 		_clamp_camera()
 
 func _clamp_camera() -> void:
-	camera.position.x = clampf(camera.position.x,0,map_w*TILE_W)
-	camera.position.y = clampf(camera.position.y,0,map_h*TILE_H)
+	# Clamp the whole viewport inside the map: no black void outside.
+	var half := get_viewport_rect().size * 0.5 / camera.zoom.x
+	var mw := map_w * TILE_W
+	var mh := map_h * TILE_H
+	camera.position.x = mw*0.5 if mw <= half.x*2 else clampf(camera.position.x, half.x, mw-half.x)
+	camera.position.y = mh*0.5 if mh <= half.y*2 else clampf(camera.position.y, half.y, mh-half.y)
 
 func _dir_of(to: Vector2) -> int:
 	var sector := int(round(to.angle()/(PI/4.0)))
@@ -1155,12 +1332,20 @@ func _update_villagers(dt: float) -> void:
 	for v in villagers:
 		if not v["alive"]: continue
 		v["age"] += year_dt
-		v["hunger"] = maxf(0.0, v["hunger"]-dt*0.55)
-		v["tired"] = maxf(0.0, v["tired"]-dt*0.45)
-		v["mood"] = clampf(v["mood"]+dt*0.08,0,100)
+		var drain := 20.0/35.0 if v["task"] in ["fight","hunt"] else \
+			20.0/100.0 if v["task"] in ["idle","move","story","bath","disco"] else 20.0/65.0
+		if v["tribe"]>0: drain /= 5.0  # original: enemy needs drain 5x slower
+		if v["task"] != "sleep":
+			v["hunger"] = maxf(0.0, v["hunger"]-dt*drain)
+			v["tired"] = maxf(0.0, v["tired"]-dt*drain)
+			if v["hunger"]<=0 or v["tired"]<=0: v["hp"] -= dt*drain
+		var mood_delta := -3.0 if v["task"] in ["fight","hunt"] else \
+			3.0 if v["task"] in ["idle","sleep","disco","story","bath"] else -1.0
+		if v["hunger"]<=20: mood_delta -= 1.0
+		if v["tired"]<=20: mood_delta -= 1.0
+		v["mood"] = clampf(v["mood"] + mood_delta*dt/1.6, 0, 99)
 		v["cooldown"] = maxf(0.0, v["cooldown"]-dt)
 		if v["pride"]>0: v["pride"]-=dt
-		if v["hunger"]<=0 or v["tired"]<=0: v["hp"]-=dt*0.7
 		if v["age"]>85: v["hp"]-=dt*1.2
 		_update_disease(v,dt)
 		if v["pregnant"]>0:
@@ -1169,15 +1354,17 @@ func _update_villagers(dt: float) -> void:
 		if v["hp"]<=0:
 			_kill(v,"")
 			continue
-		# Needs override idle/light work (original priority).
-		if v["task"] in ["idle","move","story","bath"] or v["hunger"]<12 or v["tired"]<12:
-			if v["tired"]<20 and v["task"]!="sleep":
+		# Original priority: player order first; own needs when idle/light.
+		# Sleep/eat at <=20 (<=50 when mood<=5), disco at mood<=30.
+		if v["task"] in ["idle","move","story","bath"]:
+			var need_at := 50.0 if v["mood"]<=5 else 20.0
+			if v["tired"]<=need_at and v["task"]!="sleep":
 				var hut := _nearest_building(v["tribe"],"hut",v["pos"])
 				_set_task(v,"sleep",hut["pos"] if not hut.is_empty() else v["pos"])
-			elif v["hunger"]<20 and v["task"]!="eat":
+			elif v["hunger"]<=need_at and v["task"]!="eat":
 				var k := _nearest_building(v["tribe"],"kitchen",v["pos"])
 				_set_task(v,"eat",k["pos"] if not k.is_empty() else v["pos"])
-			elif v["mood"]<30 and v["task"]=="idle":
+			elif v["mood"]<=30 and v["task"]=="idle":
 				var d := _nearest_building(v["tribe"],"disco",v["pos"])
 				if not d.is_empty(): _set_task(v,"disco",d["pos"],d["id"])
 		_villager_task(v,dt)
@@ -1438,16 +1625,24 @@ func _guard_scan(v: Dictionary) -> void:
 			return
 
 func _drum(tribe: int, pos: Vector2) -> void:
-	if tribe==0: _say("Drum! Enemy or tiger spotted!")
+	# Alert with cooldown (no spam); armed adults gather, others flee home.
+	if tribe==0 and sim_time-last_drum_time > 20.0:
+		last_drum_time = sim_time
+		_say("Drum! Enemy or tiger spotted!")
 	for v in villagers:
-		if v["tribe"]==tribe and v["alive"] and v["age"]>=14 and (v["weapon"]!="" or v["role"] in ["guard","scout"]):
-			_set_task(v,"move",pos+Vector2(rng.randf_range(-40,40),rng.randf_range(-25,25)))
+		if v["tribe"]!=tribe or not v["alive"]: continue
+		if v["age"]>=14 and (v["weapon"]!="" or v["role"] in ["guard","scout"]):
+			if v["task"] not in ["fight","hunt"]:
+				_set_task(v,"move",pos+Vector2(rng.randf_range(-40,40),rng.randf_range(-25,25)))
+		elif v["pos"].distance_to(pos) < 170 and v["task"] not in ["flee","sleep"]:
+			var hut := _nearest_building(tribe,"hut",v["pos"])
+			_set_task(v,"flee",hut["pos"] if not hut.is_empty() else _village_center(tribe))
 
 func _herd_cycle(v: Dictionary, dt: float) -> void:
-	var day := fmod(sim_time,60.0)/60.0
+	var day := _day_fraction()
 	var byre := _nearest_building(v["tribe"],"byre",v["pos"])
 	var dest: Vector2 = byre["pos"] if not byre.is_empty() else _village_center(v["tribe"])
-	if day>0.25 and day<0.7:
+	if day>0.08 and day<0.58:
 		dest += Vector2(150,80)  # morning grazing field
 	for a in animals:
 		if a["alive"] and a["tribe"]==v["tribe"] and a["kind"] in ["cow","buffalo","goat"]:
@@ -1528,6 +1723,9 @@ func _kill(v: Dictionary, killer: String) -> void:
 				s["task"]="fight"
 	# Chief succession: chief's child, else player-chosen oldest.
 	if v["role"]=="chief":
+		for o in villagers:
+			if o["alive"] and o["tribe"]==v["tribe"]:
+				o["mood"] = maxf(0.0, o["mood"]-25.0)
 		var heir := {}
 		for o in villagers:
 			if o["alive"] and o["tribe"]==v["tribe"] and o["chief_child"] and o["age"]>=12:
@@ -1578,7 +1776,7 @@ func _birth(mother: Dictionary) -> void:
 func _update_disease(v: Dictionary, dt: float) -> void:
 	if v["disease"]=="": return
 	v["disease_t"]+=dt
-	v["hp"]-=dt*0.5
+	v["hp"]-=dt*0.12
 	match v["disease"]:
 		"red":
 			var s := _nearest_building(v["tribe"],"sanctuary",v["pos"])
@@ -1597,7 +1795,7 @@ func _update_disease(v: Dictionary, dt: float) -> void:
 				v["alive"]=false; v["corpse"]=false
 				if v["tribe"]==0: _say(v["name"]+" turned into a tree")
 	# Spread to nearby adults.
-	if rng.randf()<dt*0.01:
+	if rng.randf()<dt*0.003:
 		for o in villagers:
 			if o["alive"] and o["tribe"]==v["tribe"] and o["disease"]=="" and o["pos"].distance_to(v["pos"])<30:
 				o["disease"]=v["disease"]; o["disease_t"]=0.0; break
@@ -1669,7 +1867,7 @@ func _update_animals(dt: float) -> void:
 			a["timer"]=rng.randf_range(2,6)
 			var night := _is_night()
 			if a["kind"] in ["tiger","saber"]:
-				var prey := _nearest_villager(a["pos"], 260 if night else 150)
+				var prey := _nearest_villager(a["pos"], 190 if night else 120)
 				if not prey.is_empty():
 					a["target"]=prey["pos"]
 					if prey["tribe"]==0: _drum(0,a["pos"])
@@ -1686,14 +1884,16 @@ func _update_animals(dt: float) -> void:
 			if a["kind"] in ["tiger","saber"] and a["pos"].distance_to(tr["pos"])<18 and tr["animal"]==-1:
 				a["caged"]=true; tr["animal"]=a["id"]
 				if tr["tribe"]==0: _say("Tiger trapped in the pit! Click trap: kill or cage")
-		if a["dmg"]>0:
+		a["bite_cd"] = maxf(0.0, a.get("bite_cd",0.0)-dt)
+		if a["dmg"]>0 and a["bite_cd"]<=0:
 			var prey := _nearest_villager(a["pos"],20)
-			if not prey.is_empty() and rng.randf()<dt*0.8:
+			if not prey.is_empty():
+				a["bite_cd"] = 1.0
 				if prey["weapon"]=="torch":
 					a["target"]=a["pos"]+(a["pos"]-prey["pos"]).normalized()*160
 				else:
-					prey["hp"]-=a["dmg"]
-					_fear_reaction(prey,a["pos"])
+					prey["hp"] -= rng.randf_range(a["dmg"]*0.5, a["dmg"])  # tiger bite 2-4 (original)
+					_fear_reaction(prey,a["pos"],a["id"])
 		# Livestock babies.
 		if a["tribe"]>=0 and a["age"]>3 and rng.randf()<dt*0.0006:
 			_add_animal(a["kind"],a["pos"]+Vector2(14,8),a["tribe"])
@@ -1707,24 +1907,35 @@ func _nearest_villager(pos: Vector2, radius: float) -> Dictionary:
 			if d<bd: bd=d; best=v
 	return best
 
-func _fear_reaction(v: Dictionary, from_pos: Vector2) -> void:
-	if v["age"]<14 or v["age"]>55:
+func _fear_reaction(v: Dictionary, from_pos: Vector2, animal_id: int = -1) -> void:
+	if v["weapon"]!="" and v["age"]>=14 and animal_id>=0:
+		_set_task(v,"hunt",from_pos,animal_id)
+	elif v["task"] != "flee":
 		var hut := _nearest_building(v["tribe"],"hut",v["pos"])
 		_set_task(v,"flee",hut["pos"] if not hut.is_empty() else _village_center(v["tribe"]))
-	elif v["weapon"]!="":
-		_set_task(v,"move",from_pos)
 
 func _respawn_animals() -> void:
 	# Deer/boar return from jungle homes after hunting (original rule).
 	var wild := 0
 	for a in animals:
 		if a["tribe"]==-1: wild+=1
-	if wild<30:
-		_add_animal(["deer","boar","deer","tiger"][rng.randi()%4],_random_land(),-1)
+	if wild<22:  # original: 22 animal slots
+		_add_animal(["deer","boar","deer","deer","boar","tiger"][rng.randi()%6],_random_land(),-1)
+
+func _day_fraction() -> float:
+	# 180s day cycle (year is 60s): night is a short part, not half the game.
+	return fmod(sim_time,180.0)/180.0
+
+func _night_amount() -> float:
+	var f := _day_fraction()
+	if f < 0.62: return 0.0
+	if f < 0.72: return (f-0.62)/0.10
+	if f < 0.86: return 1.0
+	if f < 0.96: return 1.0-(f-0.86)/0.10
+	return 0.0
 
 func _is_night() -> bool:
-	var day := fmod(sim_time,60.0)/60.0
-	return day>0.72 or day<0.22
+	return _night_amount() > 0.6
 
 func _season() -> String:
 	return ["Spring","Monsoon","Autumn","Winter"][int(fmod(sim_time,240.0)/60.0)]
@@ -1755,8 +1966,14 @@ func _update_world(dt: float) -> void:
 	elif level_idx!=3 and _count_tribe(1)>0 and level_idx!=11:
 		timers["wave"]-=dt
 		if timers["wave"]<=0:
-			timers["wave"]=150.0 if difficulty==0 else 105.0
-			_send_wave(1, 3+int(sim_time/180)+(2 if difficulty else 0))
+			var q: int = int(LEVELS[level_idx]["q"])
+			timers["wave"] = 105.0 if difficulty==1 and q>=0 and q<=6 else 150.0
+			var base := 3; var wmax := 7
+			if q>=0 and q<12:
+				base = WAVE_TABLE[q][0]; wmax = WAVE_TABLE[q][1]
+			if difficulty==1: base += 1; wmax += 1  # original hard: +1
+			var size: int = clampi(base + int(sim_time/240.0), base, wmax)
+			_send_wave(1, size)
 
 func _send_wave(tribe: int, size: int) -> void:
 	wave_active=true
@@ -1846,7 +2063,8 @@ func _enemy_ai() -> void:
 
 func _random_event() -> void:
 	var r := rng.randf()
-	if r<0.16:
+	if r<0.05 and sim_time-last_disease_time>90.0:
+		last_disease_time=sim_time
 		# Disease outbreak.
 		var cands: Array = villagers.filter(func(v): return v["alive"] and v["age"]>=12)
 		if not cands.is_empty():
@@ -1919,7 +2137,7 @@ func _update_fog() -> void:
 	for v in villagers:
 		if v["tribe"]!=0 or not v["alive"]: continue
 		var c := _world_to_tile(v["pos"])
-		var radius := 22 if v["role"]=="scout" else 16
+		var radius := 30 if v["role"]=="scout" else 24
 		for y in range(maxi(0,c.y-radius),mini(map_h,c.y+radius+1)):
 			for x in range(maxi(0,c.x-radius),mini(map_w,c.x+radius+1)):
 				if Vector2(x-c.x,y-c.y).length()<=radius:
@@ -1927,7 +2145,7 @@ func _update_fog() -> void:
 	for b in buildings:
 		if b["tribe"]!=0: continue
 		var c := _world_to_tile(b["pos"])
-		var radius := 30 if b["type"]=="tower" else 18
+		var radius := 40 if b["type"]=="tower" else 30
 		for y in range(maxi(0,c.y-radius),mini(map_h,c.y+radius+1)):
 			for x in range(maxi(0,c.x-radius),mini(map_w,c.x+radius+1)):
 				if Vector2(x-c.x,y-c.y).length()<=radius:
@@ -2009,9 +2227,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index==MOUSE_BUTTON_WHEEL_UP and mb.pressed:
-			var z:=clampf(roundf(camera.zoom.x)+1,1,6); camera.zoom=Vector2(z,z); queue_redraw()
+			var z:=clampf(roundf(camera.zoom.x)+1,2,6); camera.zoom=Vector2(z,z); _clamp_camera(); queue_redraw()
 		elif mb.button_index==MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
-			var z:=clampf(roundf(camera.zoom.x)-1,1,6); camera.zoom=Vector2(z,z); queue_redraw()
+			var z:=clampf(roundf(camera.zoom.x)-1,2,6); camera.zoom=Vector2(z,z); _clamp_camera(); queue_redraw()
 		elif mb.button_index==MOUSE_BUTTON_MIDDLE:
 			cam_dragging=mb.pressed; drag_start=mb.position; cam_start=camera.position
 		elif mb.button_index==MOUSE_BUTTON_LEFT:
@@ -2109,19 +2327,27 @@ func _select_box(a: Vector2, b: Vector2) -> void:
 
 # ---------------------------------------------------------------- HUD
 func _refresh_hud() -> void:
+	if hud_label == null: return
 	if not in_game:
-		hud_label.text="  Prehistoric Tribes"
-		info_label.text=""
+		hud_label.text = "  Prehistoric Tribes"
+		for k in hud_values.keys(): hud_values[k].text = ""
+		info_label.visible = false
+		msg_label.visible = false
 		return
 	var s: Dictionary = stocks[0]
+	hud_values["food"].text = str(int(s["food"]))
+	hud_values["cooked"].text = str(int(s["cooked"]))
+	hud_values["wood"].text = str(int(s["wood"]))
+	hud_values["stone"].text = str(int(s["stone"]))
+	hud_values["bones"].text = str(int(s["bones"]))
+	hud_values["rice"].text = str(int(s["rice"]))
+	hud_values["people"].text = str(_count_tribe(0))
 	var year := int(sim_time/60.0)+1
-	hud_label.text="  Food %d  Cooked %d  Wood %d  Stone %d  Bones %d  Rice %d  People %d  Year %d %s %s  x%.0f%s" % [
-		s["food"],s["cooked"],s["wood"],s["stone"],s["bones"],s["rice"],
-		_count_tribe(0),year,_season(),"Night" if _is_night() else "Day",
-		game_speed,"  PAUSED" if paused else ""]
+	hud_label.text = "  Year %d %s %s  x%.0f%s" % [year,_season(),
+		"Night" if _is_night() else "Day",game_speed,"  PAUSED" if paused else ""]
+	msg_label.visible = message!="" and sim_time<message_until
+	if msg_label.visible: msg_label.text = message
 	var lines: Array = []
-	if message!="" and sim_time<message_until:
-		lines.append(message)
 	var sel := _selected_villagers()
 	if sel.size()==1:
 		var v: Dictionary = sel[0]
@@ -2141,8 +2367,9 @@ func _refresh_hud() -> void:
 		lines.append("Placing: "+build_mode+" (right-click cancel)")
 	if spell_mode!="":
 		lines.append("Spell: "+spell_mode+" — right-click target")
-	lines.append("Drag select, right-click order. Build/action bar below. Space pause.")
-	info_label.text="\n".join(lines)
+	info_label.visible = not lines.is_empty()
+	info_label.text = "
+".join(lines)
 
 func _refresh_minimap() -> void:
 	if not in_game or tile_id.is_empty(): return
@@ -2151,22 +2378,37 @@ func _refresh_minimap() -> void:
 		for x in map_w:
 			var i:=y*map_w+x
 			var id: int=tile_id[i]
-			var col := Color(0.36,0.55,0.25)
-			if explored[i]==0: col=Color(0.04,0.04,0.05)
-			elif _is_water(x,y): col=Color(0.15,0.35,0.65)
-			elif id>=180 and id<=231: col=Color(0.14,0.36,0.16)
-			elif id>=3 and id<=5: col=Color(0.76,0.68,0.45)
+			var col := Color(0.45,0.62,0.30)              # grass
+			if explored[i]==0: col=Color(0.10,0.14,0.20)  # fog, dark blue not black
+			elif _is_water(x,y): col=Color(0.20,0.45,0.75)
+			elif id>=180 and id<=231: col=Color(0.16,0.40,0.18)
+			elif _terrain_cat(id)==1: col=Color(0.80,0.70,0.46)
+			elif id>=41 and id<=127: col=Color(0.55,0.52,0.48)
 			img.set_pixel(x,y,col)
+	for b in buildings:
+		if b["hp"]>0:
+			var t:=_world_to_tile(b["pos"])
+			if explored[t.y*map_w+t.x]:
+				img.set_pixel(t.x,t.y,Color(0.95,0.85,0.55) if b["tribe"]==0 else Color(0.9,0.3,0.25))
 	for v in villagers:
 		if v["alive"]:
 			var t:=_world_to_tile(v["pos"])
-			img.set_pixel(t.x,t.y,Color.WHITE if v["tribe"]==0 else Color.RED)
+			if v["tribe"]==0 or explored[t.y*map_w+t.x]:
+				img.set_pixel(t.x,t.y,Color.WHITE if v["tribe"]==0 else Color.RED)
+	# Camera view rectangle.
+	var half := get_viewport_rect().size*0.5/camera.zoom.x
+	var tl := _world_to_tile(camera.position-half)
+	var br := _world_to_tile(camera.position+half)
+	for x in range(tl.x,br.x+1):
+		img.set_pixel(x,tl.y,Color.WHITE); img.set_pixel(x,br.y,Color.WHITE)
+	for y in range(tl.y,br.y+1):
+		img.set_pixel(tl.x,y,Color.WHITE); img.set_pixel(br.x,y,Color.WHITE)
 	minimap.texture=ImageTexture.create_from_image(img)
 
 func _showcase() -> void:
 	# Screenshot proof: new buildings/animals beside original ones.
 	camera.position=_village_center(0)
-	camera.zoom=Vector2(2,2)
+	camera.zoom=Vector2(3,3)
 	var ct:=Vector2i(int(camera.position.x/TILE_W),int(camera.position.y/TILE_H))
 	_add_building("church",0,ct+Vector2i(-12,-8),1,true)
 	_add_building("shop",0,ct+Vector2i(-7,-8),1,true)
@@ -2206,7 +2448,7 @@ func _draw() -> void:
 			var i:=y*map_w+x
 			var pos:=Vector2(x*TILE_W,y*TILE_H)
 			if explored[i]==0:
-				draw_rect(Rect2(pos,Vector2(TILE_W,TILE_H)),Color(0.04,0.04,0.06))
+				draw_rect(Rect2(pos,Vector2(TILE_W,TILE_H)),Color(0.07,0.11,0.18))
 				continue
 			var id: int=tile_id[i]
 			if tile_tex.has(id):
@@ -2306,25 +2548,34 @@ func _draw() -> void:
 		# Floating task icon above head, original position.
 		var task: String=v["task"]
 		if task not in ["idle","move",""]:
-			var ip := p+Vector2(0,-40)
+			var ip := p+Vector2(0,-34)
 			if icon_tex.has(task):
+				# Original above-head icon size (~11px), not a big bubble.
 				var it: Texture2D=icon_tex[task]
-				draw_texture(it,ip-Vector2(it.get_width()/2,it.get_height()/2))
+				var isz := Vector2(11,11) if it.get_width()<=13 else Vector2(13,15)
+				draw_texture_rect(it,Rect2(ip-isz*0.5,isz),false)
 			else:
-				draw_circle(ip,7,Color(1,1,1,0.92))
-				draw_arc(ip,7,0,TAU,18,Color(0.25,0.25,0.25),1.0)
+				draw_circle(ip,5,Color(1,1,1,0.92))
+				draw_arc(ip,5,0,TAU,18,Color(0.25,0.25,0.25),1.0)
 				var glyph: String=TASK_ICON.get(task,"?")
-				draw_string(ThemeDB.fallback_font,ip+Vector2(-3,3),glyph,
-					HORIZONTAL_ALIGNMENT_LEFT,-1,9,Color(0.15,0.15,0.15))
+				draw_string(ThemeDB.fallback_font,ip+Vector2(-2,2),glyph,
+					HORIZONTAL_ALIGNMENT_LEFT,-1,7,Color(0.15,0.15,0.15))
 		if v["hp"]<v["max_hp"]*0.6:
 			draw_rect(Rect2(p+Vector2(-8,-36),Vector2(16,3)),Color(0.4,0,0))
 			draw_rect(Rect2(p+Vector2(-8,-36),Vector2(16*v["hp"]/v["max_hp"],3)),Color.GREEN)
-	# Night overlay + torches.
-	if _is_night():
-		draw_rect(Rect2(origin,vp),Color(0.02,0.03,0.16,0.42))
+	# Night: dark-blue tint (never pure black on explored land) with
+	# warm light radius around buildings, torches and villagers.
+	var na := _night_amount()
+	if na > 0.01:
+		draw_rect(Rect2(origin,vp),Color(0.05,0.09,0.30,0.34*na))
+		for b in buildings:
+			if b["hp"]>0 and b["built"] and _visible(b["pos"],origin,vp):
+				for r in [86.0,58.0,34.0]:
+					draw_circle(b["pos"]+Vector2(0,-10),r,Color(1,0.72,0.30,0.055*na))
 		for v in villagers:
-			if v["alive"] and v["weapon"]=="torch" and _visible(v["pos"],origin,vp):
-				draw_circle(v["pos"]+Vector2(0,-16),34,Color(1,0.72,0.25,0.20))
+			if v["alive"] and _visible(v["pos"],origin,vp):
+				var lr := 46.0 if v["weapon"]=="torch" else 22.0
+				draw_circle(v["pos"]+Vector2(0,-14),lr,Color(1,0.74,0.34,0.10*na))
 	# Drag box.
 	if selecting and select_start.distance_to(select_now)>=6:
 		var a:=_screen_to_world(select_start); var b:=_screen_to_world(select_now)
