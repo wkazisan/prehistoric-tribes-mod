@@ -165,12 +165,10 @@ func _read_asset_mapping() -> Dictionary:
 
 
 func _load_tex(path: String) -> Texture2D:
-	if path.is_empty() or not FileAccess.file_exists(path):
+	# ResourceLoader so textures work inside exported .exe pck too.
+	if path.is_empty() or not ResourceLoader.exists(path):
 		return null
-	var img := Image.load_from_file(ProjectSettings.globalize_path(path))
-	if img == null:
-		return null
-	return ImageTexture.create_from_image(img)
+	return load(path) as Texture2D
 
 
 func _spawn_villagers(count: int) -> void:
