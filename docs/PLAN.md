@@ -7,6 +7,7 @@ implemented yet.
 
 1. **All levels unlocked.** No level is locked behind finishing the previous
    one; any level can be played directly from the start.
+2. **Every map bigger.** Enlarge each level's map (up to the engine's 96x96 cap).
 
 ## Level changes
 
