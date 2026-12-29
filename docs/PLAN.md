@@ -124,3 +124,14 @@ implemented yet.
     with goat meat; trapped tiger killed for food and leather, or
     kept alive in a cage in the village (children watch, mood up) and
     released at the enemy.
+33. **Bigger land, scrolling camera** (approved): screen may stay
+    small; moving sideways keeps going across a much bigger map,
+    sized as needed (not unlimited).
+34. **8 new big maps** (approved): two kingdoms, river delta, tiger
+    forest, cattle plains, winter valley, island lake, old ruins,
+    three brothers.
+35. **Human psychology** (approved): quarrels settled by chief, fear
+    (children/elders flee, brave fight), food stealing, friendship,
+    jealousy, pride after victory, laziness, parents caring/teaching
+    children, revenge when family killed, prayer at church calming
+    mood and reducing disease.
