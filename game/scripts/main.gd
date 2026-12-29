@@ -2567,7 +2567,7 @@ func _draw() -> void:
 	# warm light radius around buildings, torches and villagers.
 	var na := _night_amount()
 	if na > 0.01:
-		draw_rect(Rect2(origin,vp),Color(0.05,0.09,0.30,0.34*na))
+		draw_rect(Rect2(origin,vp),Color(0.04,0.08,0.36,0.46*na))
 		for b in buildings:
 			if b["hp"]>0 and b["built"] and _visible(b["pos"],origin,vp):
 				for r in [86.0,58.0,34.0]:
