@@ -76,3 +76,11 @@ implemented yet.
     the river.
 14. **Nursery graduates** leave, take their preferred weapon from the
     store themselves; if the store has none, they sit there waiting.
+15. **English only.** Whole game in English, names stay English; remove
+    the other languages (FR/IT/DE/ES).
+16. **Approved updates** (Zisan, 29 Dec 2026): fix building L3 HP drop,
+    fix level win-advance bug, more save slots, game speed control,
+    seasons (monsoon/winter), day-night with torches and more tigers at
+    night, elders telling stories to children. New weapons approved:
+    bow and arrow, shield, bone knife, sling, torch, bamboo spear;
+    leather from livestock, vines from jungle.
