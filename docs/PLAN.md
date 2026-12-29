@@ -1,15 +1,28 @@
 # Level-wise change plan
 
-To be filled in by Zisan after reading `GAME-STRUCTURE.md`.
+Zisan's plan, collected 29 Dec 2026. More changes coming; nothing here is
+implemented yet.
 
-For each level: scenario, enemy setup, new habits, map size, win/lose.
+## Global changes
+
+1. **All levels unlocked.** No level is locked behind finishing the previous
+   one; any level can be played directly from the start.
+
+## Level changes
+
+### 4th level (q3 escape)
+
+- Player starts with **10 villagers**.
+- With them, attack the enemy and **capture/occupy the enemy's land**.
+- After capturing, the enemy attacks back in waves at intervals.
+- **Survive/defeat 10 waves** to win and move to the next level.
 
 | Level | Scenario | Enemy | New habits | Map size | Win/lose |
 |---|---|---|---|---|---|
 | q0 outside (tutorial) | | | | | |
 | q1 outside | | | | | |
 | q2 revenge | | | | | |
-| q3 escape | | | | | |
+| q3 escape | 10 villagers, attack enemy, capture their land, then defend it | Enemy waves at intervals after capture | | | Win: survive 10 enemy waves |
 | q4 wastelands | | | | | |
 | q5 a new home | | | | | |
 | q6 a new home | | | | | |
