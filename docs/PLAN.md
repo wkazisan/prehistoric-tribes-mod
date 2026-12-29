@@ -12,9 +12,12 @@ implemented yet.
    and goat as food animals (peaceful, hunted for food). New sprites in the
    original style, approved by Zisan 29 Dec 2026. Villagers hunt them with
    the existing hunting task, same as wild animals.
-4. **Rice farming.** Plant rice, it grows, villagers harvest it on the
-   player's order, carry it in, and the cook takes it to the kitchen to
-   cook. New field sprites in the original style.
+4. **Rice farming.** The villager given the rice order does the whole
+   cycle himself: goes to the jungle to search for and bring rice seed,
+   plants it, when it ripens harvests it, deposits it, then plants again
+   — a repeating loop, like the existing gathering jobs. The cook takes
+   the deposited rice to the kitchen to cook. New field sprites in the
+   original style.
 
 ## Level changes
 
