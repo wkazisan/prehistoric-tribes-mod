@@ -158,3 +158,5 @@ implemented yet.
     reversed the assets exclusion — private repo, no problem. Game
     code, assets, docs and builds all go to
     wkazisan/prehistoric-tribes-mod (still private, personal only).
+40. **Idle villagers stand still** (29 Dec 2026): until assigned a
+    task, everyone stays standing in one place — no idle wandering.
