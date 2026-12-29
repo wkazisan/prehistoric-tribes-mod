@@ -42,10 +42,12 @@
   click করে chief বাছে। Enemy auto-pick করে। Save/load-এ থাকে।
 
 ### 5. Civil skill growth
-- Original text প্রমাণ: "as a villager performs a task their skill
-  in that task gets higher" — কাজ করলে skill বাড়ে, cap 10।
-- Exact rate code/data-তে প্রমাণ পাওয়া যায়নি; বর্তমান chance
-  (~1 point/100s কাজ) invented, code-এ labelled আছে।
+- Exact rate প্রমাণিত (b.java:2923-2937 gain function): প্রতি
+  completed work cycle-এ chance roll, +1।
+  Gather 15% cap10; armoury 30/40/50% cap5/7/10 (level অনুযায়ী);
+  kitchen 5/7% cap6/10; disco DJ 15/20% cap6/10; training 100%
+  +1/cycle cap L1=5 L2=7 (scout 5/10), max HP +5/+10।
+- Enemy population gate-ও যোগ: rec275/276 cap পেরোলে breeding বন্ধ।
 
 ### 6. Inside capacity L3
 - Original rec138 row2 (L3) প্রায় সব 0 — original-এ কার্যত L3

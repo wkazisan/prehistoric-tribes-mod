@@ -97,6 +97,9 @@ const REC278 := [255,255,255,255,30,25,25,30,30,30,30,30]
 # rec[273+difficulty][q]*50 ticks; player 750 ticks). 20 ticks/s.
 const REC273 := [0,40,35,0,30,25,20,25,25,25,25,20]
 const REC274 := [0,15,10,0,18,15,10,18,18,18,20,18]
+# Enemy population gate for breeding (rec275 easy / rec276 hard).
+const REC275 := [0,15,20,0,25,30,40,35,35,35,35,35]
+const REC276 := [0,20,30,0,30,35,45,40,40,40,40,40]
 # Yearly max-HP change by age band (original rec97) and max-HP cap
 # (rec98): cap 99 to age 49, then falls; age 100 cap 0 = death.
 const AGE_HP_DELTA := [[12,3],[19,2],[29,1],[39,0],[55,-1],[60,-2],
@@ -1474,6 +1477,12 @@ func _skill(v: Dictionary, name: String) -> int:
 		v["skills"] = _new_skills(2)
 	return int(v["skills"].get(name,0))
 
+func _skill_roll(v: Dictionary, name: String, chance_pct: float, cap: int) -> void:
+	# Original gain (b.java:2923-2937): rand(100)<chance and
+	# current<cap -> +1, rolled per completed work cycle.
+	if _skill(v,name) < cap and rng.randf()*100.0 < chance_pct:
+		_set_skill(v, name, _skill(v,name)+1)
+
 func _set_skill(v: Dictionary, name: String, val: int) -> void:
 	if not v.has("skills"): v["skills"] = _new_skills(2)
 	v["skills"][name] = clampi(val,0,10)
@@ -2508,8 +2517,14 @@ func _update_villagers(dt: float) -> void:
 			var hut := _home_for(v)
 			var hut_inside := 99
 			if not hut.is_empty(): hut_inside = _building_occupants(hut,int(v["id"]))
+			var pop_gate := 999
+			if v["tribe"]>0:
+				var qq: int = int(LEVELS[level_idx].get("q",-1))
+				if qq>=0 and qq<12:
+					pop_gate = int((REC276 if difficulty==1 else REC275)[qq])
+					if pop_gate<=0: pop_gate = 999
 			if not spouse.is_empty() and spouse["alive"] and spouse["mood"]>=75 \
-					and pairs<10 and hut_inside<=1:
+					and pairs<10 and hut_inside<=1 and _count_tribe(v["tribe"])<pop_gate:
 				breed_cooldown[v["tribe"]] = _breed_cooldown_seconds(v["tribe"])
 				if rng.randf()<0.6:
 					v["pregnant"]=0.8
@@ -2603,13 +2618,8 @@ func _villager_task(v: Dictionary, dt: float) -> void:
 		return
 	# Working.
 	v["timer"] += dt*_work_rate(v)
-	# Original text: "skills grow by performing the task" — civil
-	# skill chance growth while working, capped at 10 (rate invented,
-	# ~1 point per 100s of work; combat skills grow in training).
-	if task not in ["fight","hunt","slaughter","move","idle"] and rng.randf() < dt*0.01:
-		var sname := _task_skill_name(task)
-		if sname not in ["melee","throwing"] and _skill(v,sname) < 10:
-			_set_skill(v, sname, _skill(v,sname)+1)
+	# Skill growth is per completed cycle at original chances
+	# (gather 15%, building cycles by level) — see _skill_roll calls.
 	var done := false
 	match task:
 		"move": done=true
@@ -2626,6 +2636,7 @@ func _villager_task(v: Dictionary, dt: float) -> void:
 							tile_id[int(gt3[1])*map_w+int(gt3[0])]==175:
 						v["cargo"]="fruit"  # berry -> fruit stock
 				_deplete_node(v,task)
+				_skill_roll(v,"labour",15.0,10)
 				if task=="fish" and sim_time<fish_dead_until:
 					v["cargo_n"]=0
 					if v["tribe"]==0: _say("Fish are dead from cholera")
@@ -2783,6 +2794,9 @@ func _villager_task(v: Dictionary, dt: float) -> void:
 						has_cook=true; break
 				if v["role"]=="cook" or not has_cook:
 					_cook_once(v)
+					var kb := _building_by_id(v["target_id"])
+					var klvl := int(kb["level"]) if not kb.is_empty() else 1
+					_skill_roll(v,"cook",5.0 if klvl<=1 else 7.0,6 if klvl<=1 else 10)
 		"eat":
 			if v["timer"]>=2.5:
 				var s: Dictionary = stocks[v["tribe"]]
@@ -2820,6 +2834,10 @@ func _villager_task(v: Dictionary, dt: float) -> void:
 				v["tired"]=maxf(0.0,v["tired"]-10)
 			if v["timer"]>=6.0:
 				v["disco_drank"]=false; done=true
+				if v["role"]=="dj":
+					var db := _building_by_id(v["target_id"])
+					var dlvl := int(db["level"]) if not db.is_empty() else 1
+					_skill_roll(v,"dj",15.0 if dlvl<=1 else 20.0,6 if dlvl<=1 else 10)
 		"shop":
 			v["mood"]=clampf(v["mood"]+dt*8,0,99)
 			if v["timer"]>=4.0:
@@ -2851,17 +2869,18 @@ func _villager_task(v: Dictionary, dt: float) -> void:
 				if v["weapon"]=="":
 					_take_weapon(v)  # no weapon = no training (original)
 				else:
-					# Chance-based gain (rate UNKNOWN, invented p=0.2/4s).
+					# Original: training gain 100% +1/cycle, cap by level.
 					var tb := _building_by_id(v["target_id"])
 					var cap := 7 if (not tb.is_empty() and int(tb["level"])>=2) else 5
 					var sname := "scout" if v["role"]=="scout" else \
 						"throwing" if v["weapon"] in THROWING else "melee"
-					var scap := 10 if sname=="scout" else cap
+					var scap := (10 if cap>=7 else 5) if sname=="scout" else cap
 					if _skill(v,sname)>=scap:
 						done=true
 						if v["tribe"]==0: _say(v["name"]+" finished training ("+sname+" "+str(scap)+")")
-					elif rng.randf()<0.2:
+					else:
 						_set_skill(v,sname,_skill(v,sname)+1)
+						if sname!="scout": v["max_hp"]+= 10.0 if cap>=7 else 5.0
 		"craft":
 			if v["timer"]>=5.0:
 				v["timer"]=0.0
@@ -2880,6 +2899,8 @@ func _villager_task(v: Dictionary, dt: float) -> void:
 					if _pay(v["tribe"],cost):
 						var s: Dictionary = stocks[v["tribe"]]
 						s["weapons"][wname]=int(s["weapons"].get(wname,0))+1
+					var alvl := int(b["level"]) if not b.is_empty() else 1
+					_skill_roll(v,"armourer",[30.0,40.0,50.0][clampi(alvl,1,3)-1],[5,7,10][clampi(alvl,1,3)-1])
 		"guard":
 			_guard_scan(v)
 			if v["timer"]>=8.0: v["timer"]=0.0; v["state"]="go"

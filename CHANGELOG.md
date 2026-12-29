@@ -13,8 +13,10 @@
   (player 750 ticks); baby magic obeys it too.
 - Chief succession: chief's child (PLAN), else original
   "SELECT A CHIEF" player click; saved/loaded.
-- Civil skill growth by doing kept (text-proven, rate invented
-  labelled); L3 inside capacity = L2 (PLAN, labelled).
+- Civil skill growth exact original chances per work cycle
+  (gather 15%, armoury 30/40/50, kitchen 5/7, disco 15/20,
+  training 100%); enemy breeding population gate rec275/276.
+  L3 inside capacity = L2 (PLAN, labelled).
 
 ## 2026-12-29 — OpenCode/FreeAI verified fixes (fix-v7)
 - Report: analysis/OPENCODE-ANALYSIS-CHECK.md (OpenCode vs FreeAI
