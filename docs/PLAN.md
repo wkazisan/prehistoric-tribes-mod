@@ -108,3 +108,11 @@ implemented yet.
     2-3 wives.
 26. **Tiger trapping** plan wanted. No new tutorial teaching. Computer
     mouse controls.
+27. **Bridge** across the river, built by the armoury worker.
+28. **All 12 level designs approved** (29 Dec 2026), including level 4
+    as Zisan's capture-and-defend design.
+29. **Rewrite fallback:** if the original code cannot do it, rewrite
+    the game in another programming language keeping the same logic
+    and design — but not yet; only if needed.
+30. **Shaman spells chosen:** fire, crop curse, baby magic, tree
+    disease (plus existing healing/defence/love potion/disease).
