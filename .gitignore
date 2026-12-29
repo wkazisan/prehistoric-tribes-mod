@@ -1,0 +1,10 @@
+# Original game files — never commit (copyright THQ Wireless, 2008)
+original/*
+!original/README.md
+*.jar
+*.class
+extracted/
+original-unzipped/
+rms/
+*.apk
+*.exe
