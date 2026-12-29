@@ -1,6 +1,6 @@
 # Prehistoric Tribes Mod
 
-Fan modding project for the classic Java ME game **Prehistoric Tribes** (THQ Wireless / Gear Games, 2008), led by Waiz Kuruni Ahmed Zisan.
+Private fan modding project for the classic Java ME game **Prehistoric Tribes** (THQ Wireless / Gear Games, 2008), led by Waiz Kuruni Ahmed Zisan.
 
 Goal: keep the original engine, logic, content and graphics exactly as they are, and add new level content on top — new scenarios, enemies, habits and map sizes, planned level by level.
 
@@ -27,6 +27,9 @@ To build/play you need your own copy of the original JAR:
 - `docs/GAME-STRUCTURE.md` — per-level structure, systems, data architecture, changeability map
 - `docs/PLAN.md` — level-wise change plan (to be filled in)
 
-## License
+## Private use only - not open source
 
-Our own code and documentation in this repository are MIT licensed (see `LICENSE`). This does not cover the original game, which remains the property of its rights holders.
+This is a **private** project for the owner's personal fun and education only.
+It is **not open source** and **not commercial**. No one may use, copy,
+modify, distribute or build upon anything in this repository without the
+owner's written permission. See `LICENSE`.
