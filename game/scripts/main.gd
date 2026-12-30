@@ -4,6 +4,18 @@ extends Node2D
 ## plus every change in docs/PLAN.md. English only, desktop mouse, single player.
 ## Maps 4x in both dimensions, scrolling camera, no population limit.
 
+# Modular logic (fix-v13): pure rule modules, unit-tested separately.
+const Needs = preload("res://scripts/modules/needs.gd")
+const TaskPriority = preload("res://scripts/modules/task_priority.gd")
+const Pathfinding = preload("res://scripts/modules/pathfinding.gd")
+const Combat = preload("res://scripts/modules/combat.gd")
+const Gathering = preload("res://scripts/modules/gathering.gd")
+const VillagerAI = preload("res://scripts/modules/villager_ai.gd")
+const BuildingsMod = preload("res://scripts/modules/buildings_mod.gd")
+const EnemyMod = preload("res://scripts/modules/enemy.gd")
+const AnimalsMod = preload("res://scripts/modules/animals.gd")
+const Savegame = preload("res://scripts/modules/savegame.gd")
+
 const TILE_W := 22
 const TILE_H := 16
 const TILE_ANCHOR := Vector2(22, 48)
@@ -1912,7 +1924,7 @@ func _set_task(v: Dictionary, task: String, pos: Vector2, target_id: int = -1, s
 	# Original: mood<10 refuses PLAYER orders only; flee/enemy/drum/
 	# autonomous tasks are never blocked. Call-to-arms uses source
 	# "arms" and also bypasses.
-	if source == "player" and v["mood"] < 10.0 and task not in ["eat","sleep","disco","idle"]:
+	if source == "player" and Needs.order_refused(v["mood"]) and task not in ["eat","sleep","disco","idle"]:
 		if v["tribe"]==0: _say(v["name"] + ": leave me alone, tyrant! I'm depressed.")
 		return
 	v["task"] = task
@@ -1924,6 +1936,8 @@ func _set_task(v: Dictionary, task: String, pos: Vector2, target_id: int = -1, s
 	v["state"] = "go"
 	v["timer"] = 0.0
 	v["player_order"] = source == "player"
+	v["path"] = []  # new order: repath from scratch
+	v["stuck_t"] = 0.0
 
 func _call_to_arms() -> void:
 	# Original call to arms: breaks mood refusal, unarmed adults
@@ -2531,12 +2545,7 @@ func _building_at(world: Vector2) -> int:
 	return -1
 
 func _breed_cooldown_seconds(tribe: int) -> float:
-	if tribe==0: return 37.5  # 750 ticks / 20
-	var q: int = int(LEVELS[level_idx].get("q",-1))
-	var table: Array = REC274 if difficulty==1 else REC273
-	var rec: int = int(table[q]) if q>=0 and q<12 else 25
-	if rec<=0: rec = 25  # q0/q3 no enemy breeding in original data
-	return float(rec)*50.0/20.0
+	return EnemyMod.breed_cooldown_seconds(tribe, int(LEVELS[level_idx].get("q", -1)), difficulty)
 
 func _baby_magic(tribe: int) -> bool:
 	# Baby magic obeys the fundamental breeding rules, same as
@@ -2701,48 +2710,115 @@ func _building_block(pos: Vector2, dest: Vector2) -> Dictionary:
 			return {"rect":r}
 	return {}
 
+func _direct_clear(pos: Vector2, dest: Vector2) -> bool:
+	# Candidate building rects intersecting the segment bbox only
+	# (checked once, not per sample — 900-villager scale).
+	var bbox := Rect2(pos, Vector2.ZERO).expand(dest).grow(4.0)
+	var rects: Array = []
+	for b in buildings:
+		if b["hp"] <= 0: continue
+		var d: Dictionary = BUILDINGS[b["type"]]
+		var r := Rect2(b["tile"].x * TILE_W + 3, b["tile"].y * TILE_H + 3,
+			d["w"] * TILE_W - 6, d["h"] * TILE_H - 6)
+		if r.intersects(bbox) and not r.has_point(dest):
+			rects.append(r)
+	var steps := maxi(1, int(pos.distance_to(dest) / 16.0))
+	for i in range(1, steps):
+		var q := pos.lerp(dest, float(i) / float(steps))
+		var t := _world_to_tile(q)
+		if _blocked_tile(t.x, t.y) and not bridges.has("%d,%d" % [t.x, t.y]):
+			return false
+		for r in rects:
+			if r.has_point(q):
+				return false
+	return true
+
+func _compute_path(v: Dictionary, dest: Vector2) -> void:
+	# A* around terrain + building footprints. Destination inside a
+	# building (door/work slot) is allowed into that footprint only.
+	var start_t := _world_to_tile(v["pos"])
+	var goal_t := _world_to_tile(dest)
+	var bset := {}
+	var allow := {}
+	for b in buildings:
+		if b["hp"] <= 0: continue
+		var d: Dictionary = BUILDINGS[b["type"]]
+		var inside_dest: bool = goal_t.x >= b["tile"].x and goal_t.y >= b["tile"].y \
+			and goal_t.x < b["tile"].x + int(d["w"]) and goal_t.y < b["tile"].y + int(d["h"])
+		for yy in range(b["tile"].y, b["tile"].y + int(d["h"])):
+			for xx in range(b["tile"].x, b["tile"].x + int(d["w"])):
+				if inside_dest: allow[xx + yy * map_w] = true
+				else: bset[xx + yy * map_w] = true
+	var bridges_ref := bridges
+	var blocked := func(x: int, y: int) -> bool:
+		if allow.has(x + y * map_w): return false
+		if bset.has(x + y * map_w): return true
+		if bridges_ref.has("%d,%d" % [x, y]): return false
+		return _blocked_tile(x, y)
+	var tiles: Array = Pathfinding.find_path(start_t, goal_t, map_w, map_h, blocked)
+	var pts: Array = []
+	for t in tiles:
+		pts.append(_tile_center(t.x, t.y))
+	if pts.is_empty() or pts[pts.size() - 1].distance_to(dest) > 6.0:
+		pts.append(dest)
+	v["path"] = pts
+	v["path_i"] = 0
+	v["path_dest"] = dest
+	v["repath_cd"] = 0.8
+
 func _move_towards(v: Dictionary, dest: Vector2, dt: float, speed: float = 42.0) -> bool:
+	# fix-v13: A* waypoint following + repath when stuck, replacing
+	# corner-steering/sliding that left villagers frozen on houses.
 	var to: Vector2 = dest - v["pos"]
 	if to.length() < 7.0:
+		v["path"] = []
 		return true
-	var step: Vector2 = to.normalized()*speed*dt
+	v["repath_cd"] = maxf(0.0, float(v.get("repath_cd", 0.0)) - dt)
+	var waypoint := dest
+	var path_active: bool = v.has("path") and not (v["path"] as Array).is_empty() \
+		and int(v.get("path_i", 0)) < (v["path"] as Array).size() \
+		and (v.get("path_dest", Vector2(-9999, -9999)) as Vector2).distance_to(dest) <= 30.0
+	if path_active or not _direct_clear(v["pos"], dest):
+		var need_path: bool = not v.has("path") or (v["path"] as Array).is_empty() \
+			or int(v.get("path_i", 0)) >= (v["path"] as Array).size() \
+			or (v.get("path_dest", Vector2(-9999, -9999)) as Vector2).distance_to(dest) > 30.0
+		if need_path and float(v.get("repath_cd", 0.0)) <= 0.0:
+			_compute_path(v, dest)
+		var path: Array = v.get("path", [])
+		var pi: int = int(v.get("path_i", 0))
+		while pi < path.size() and v["pos"].distance_to(path[pi]) < 9.0:
+			pi += 1
+		v["path_i"] = pi
+		if pi < path.size():
+			waypoint = path[pi]
+	else:
+		v["path"] = []
+	var wto: Vector2 = waypoint - v["pos"]
+	if wto.length() < 3.0:
+		return v["pos"].distance_to(dest) < 9.0
+	var step: Vector2 = wto.normalized() * speed * dt
 	var np: Vector2 = v["pos"] + step
-	# Houses block: steer around the nearest corner of the footprint.
-	var blk := _building_block(np, dest)
-	if not blk.is_empty():
-		var r: Rect2 = blk["rect"]
-		var corners := [r.position+Vector2(-8,-8), Vector2(r.end.x+8,r.position.y-8),
-			Vector2(r.position.x-8,r.end.y+8), r.end+Vector2(8,8)]
-		var best: Vector2 = corners[0]; var bd := 1e18
-		for c in corners:
-			var score: float = v["pos"].distance_to(c)+c.distance_to(dest)
-			if score<bd: bd=score; best=c
-		var cto: Vector2 = best - v["pos"]
-		if cto.length()>4.0:
-			np = v["pos"] + cto.normalized()*speed*dt
-			if not _building_block(np, dest).is_empty():
-				np = v["pos"] + Vector2(-step.y, step.x)
-	var t := _world_to_tile(np)
-	if _blocked_tile(t.x,t.y) and not bridges.has("%d,%d"%[t.x,t.y]):
-		# slide along obstacle
-		var alt := Vector2(np.x, v["pos"].y)
-		var at := _world_to_tile(alt)
-		if not _blocked_tile(at.x,at.y): np = alt
-		else:
-			alt = Vector2(v["pos"].x, np.y); at = _world_to_tile(alt)
-			if not _blocked_tile(at.x,at.y): np = alt
-			else: np = v["pos"] + Vector2(-step.y, step.x)*0.7
-	# Final guard: never step into a building footprint (corner clip).
+	# Never step into a building footprint unless dest is inside it.
 	if not _building_block(np, dest).is_empty() and _building_block(v["pos"], dest).is_empty():
 		var fixed := false
-		for cand in [Vector2(np.x,v["pos"].y), Vector2(v["pos"].x,np.y),
-				v["pos"]+Vector2(-step.y,step.x), v["pos"]+Vector2(step.y,-step.x)]:
+		for cand in [Vector2(np.x, v["pos"].y), Vector2(v["pos"].x, np.y),
+				v["pos"] + Vector2(-step.y, step.x), v["pos"] + Vector2(step.y, -step.x)]:
 			if _building_block(cand, dest).is_empty():
 				np = cand; fixed = true; break
 		if not fixed:
 			np = v["pos"]
-	v["dir"] = _dir_of(to)
-	v["walk"] += (np - v["pos"]).length()
+	# Stuck detection -> drop path, next frame repaths (A* again).
+	var moved: float = np.distance_to(v["pos"])
+	if moved < speed * dt * 0.25:
+		v["stuck_t"] = float(v.get("stuck_t", 0.0)) + dt
+		if Pathfinding.stuck(moved, float(v["stuck_t"])):
+			v["stuck_t"] = 0.0
+			v["path"] = []
+			v["repath_cd"] = 0.0
+	else:
+		v["stuck_t"] = 0.0
+	v["dir"] = _dir_of(wto)
+	v["walk"] = float(v.get("walk", 0.0)) + moved
 	v["pos"] = np
 	return v["pos"].distance_to(dest) < 9.0
 
@@ -2754,29 +2830,11 @@ func _chief_near(v: Dictionary) -> bool:
 	return absf(d.x) <= 4*TILE_W and absf(d.y) <= 4*TILE_H
 
 func _task_skill_name(task: String) -> String:
-	match task:
-		"cook": return "cook"
-		"craft","bridge","trap": return "armourer"
-		"disco","shop": return "dj"
-		"heal","medicine","spell","pray": return "shaman"
-		"guard": return "guard"
-		"scout": return "scout"
-		"fight","hunt","slaughter": return "melee"
-		_: return "labour"
+	return VillagerAI.skill_name(task)
 
 func _work_rate(v: Dictionary) -> float:
-	# Original J(): progress += skill + base (rec36), chief x3/2 for
-	# civil skills within +-4 tiles (player tribe). Base 2 = gather/
-	# craft value; cook/heal base higher in table, kept simple here.
-	var base := 4.0 if v["task"] in ["cook","heal"] else 2.0
-	var r := (float(_skill(v,_task_skill_name(v["task"]))) + base) / 5.0
-	var civil: bool = v["task"] not in ["fight","hunt","slaughter","guard","scout"]
-	if civil and v["tribe"]==0 and _chief_near(v):
-		r *= 1.5
-	elif civil and _low_chief_near(v):
-		r *= 1.25  # PLAN kingdom: low-chief zamindari aura (labelled)
-	if v["pride"]>0: r *= 1.15
-	return r
+	return VillagerAI.work_rate(_skill(v, _task_skill_name(v["task"])), v["task"],
+		v["tribe"] == 0 and _chief_near(v), _low_chief_near(v), v["pride"] > 0)
 
 func _low_chief_near(v: Dictionary) -> bool:
 	for o in villagers:
@@ -2787,17 +2845,7 @@ func _low_chief_near(v: Dictionary) -> bool:
 	return false
 
 func _age_hp_cap(age: float) -> float:
-	# Original rec98 max-HP cap by age.
-	var a := int(age)
-	if a<=49: return 99.0
-	if a>=100: return 0.0
-	# 60->88, 70->72, 80->52, 90->28, 99->1 (linear between anchors)
-	var anchors := [[49,99],[60,88],[70,72],[80,52],[90,28],[99,1],[100,0]]
-	for i in anchors.size()-1:
-		if a>=anchors[i][0] and a<=anchors[i+1][0]:
-			var f := float(a-anchors[i][0])/float(anchors[i+1][0]-anchors[i][0])
-			return lerpf(float(anchors[i][1]),float(anchors[i+1][1]),f)
-	return 99.0
+	return VillagerAI.age_hp_cap(age)
 
 func _update_villagers(dt: float) -> void:
 	var year_dt := dt/60.0
@@ -2835,43 +2883,23 @@ func _update_villagers(dt: float) -> void:
 		# Hunger/tired drain periods per task (rec50/rec52, 127=none;
 		# fight 35/45, gather 65/90, idle 100/120, sleep/eat none).
 		# Every new-system task drains too (fundamental rules).
-		var h_period := 65.0; var t_period := 90.0
-		if v["task"] in ["fight","hunt","slaughter","flee","carry"]:
-			h_period = 35.0; t_period = 45.0
-		elif v["task"] in ["idle","move","story","bath","wedding","funeral","quarrel"]:
-			h_period = 100.0; t_period = 120.0
-		elif v["task"] in ["disco","shop","pray","heal","craft","herd","guard"]:
-			h_period = 80.0; t_period = 120.0
-		elif v["task"] in ["train","scout"]:
-			h_period = 50.0; t_period = 70.0
-		elif v["task"] in ["cook"]:
-			h_period = 120.0; t_period = 90.0
-		elif v["task"] in ["sleep","eat"]:
-			h_period = 127.0; t_period = 127.0
-		var slow := 5.0 if v["tribe"]>0 else 1.0  # enemy 5x slower
-		if h_period<127.0:
-			v["hunger"] = maxf(0.0, v["hunger"]-dt*20.0/h_period/slow)
-			if v["hunger"]<=0: v["hp"] -= dt*20.0/h_period/slow
-		if t_period<127.0:
-			v["tired"] = maxf(0.0, v["tired"]-dt*20.0/t_period/slow)
-			if v["tired"]<=0: v["hp"] -= dt*20.0/t_period/slow
+		var dr: Vector2 = Needs.drain(v["task"], dt, v["tribe"])
+		if dr.x > 0.0:
+			v["hunger"] = maxf(0.0, v["hunger"] - dr.x)
+			if v["hunger"] <= 0: v["hp"] -= dr.x
+		if dr.y > 0.0:
+			v["tired"] = maxf(0.0, v["tired"] - dr.y)
+			if v["tired"] <= 0: v["hp"] -= dr.y
 		# Mood every 32 ticks (1.6s): task mood (rec51) + building
 		# bonus (rows21-23) -1 hunger<20 -1 tired<20 -3 homeless
 		# when task mood negative +1 first two levels +1 enemy.
-		var mood_delta := -3.0 if v["task"] in ["fight","hunt","slaughter"] else \
-			5.0 if v["task"]=="sleep" else \
-			3.0 if v["task"] in ["idle","disco","story","bath","wedding"] else \
-			2.0 if v["task"] in ["shop","pray","funeral"] else -1.0
-		var inside_b := _building_by_id(int(v.get("inside",-1)))
+		var inside_b := _building_by_id(int(v.get("inside", -1)))
+		var bbonus := 0.0
 		if not inside_b.is_empty():
-			mood_delta += MOOD_BONUS[inside_b["type"]][clampi(int(inside_b["level"]),1,3)-1]
-		if v["hunger"]<20: mood_delta -= 1.0
-		if v["tired"]<20: mood_delta -= 1.0
-		if mood_delta<0.0 and int(v.get("home_id",-1))<0 and v["age"]>=12:
-			mood_delta -= 3.0  # homeless penalty (original)
-		var q: int = int(LEVELS[level_idx]["q"])
-		if q>=0 and q<2: mood_delta += 1.0
-		if v["tribe"]>0: mood_delta += 1.0
+			bbonus = MOOD_BONUS[inside_b["type"]][clampi(int(inside_b["level"]), 1, 3) - 1]
+		var qq0: int = int(LEVELS[level_idx]["q"])
+		var mood_delta: float = Needs.mood_delta(v["task"], bbonus, v["hunger"], v["tired"],
+			int(v.get("home_id", -1)) < 0 and v["age"] >= 12, qq0 >= 0 and qq0 < 2, v["tribe"] > 0)
 		v["mood"] = clampf(v["mood"] + mood_delta*dt/1.6, 0, 99)
 		v["cooldown"] = maxf(0.0, v["cooldown"]-dt)
 		if v["pride"]>0: v["pride"]-=dt
@@ -2916,11 +2944,12 @@ func _update_villagers(dt: float) -> void:
 			continue
 		# Original priority: player order first; own needs when idle/light.
 		# Sleep/eat at <=20 (<=50 when mood<=5), disco at mood<=30.
-		if v["task"] not in ["eat","sleep","fight","flee","hunt","carry"] and not v.get("player_order",false):
-			var need_at := 50.0 if v["mood"]<=5 else 20.0
-			if v["tired"]<=need_at and v["task"]!="sleep":
+		var decision: String = TaskPriority.decide(v["task"], bool(v.get("player_order", false)),
+			v["hunger"], v["tired"], v["mood"], sim_time < float(v.get("eat_fail_until", 0.0)))
+		if decision != "":
+			if decision == "sleep":
 				var hut := _home_for(v)
-				if not hut.is_empty() and _building_occupants(hut,int(v["id"]))>=10:
+				if not hut.is_empty() and not BuildingsMod.can_enter(_building_occupants(hut,int(v["id"])), 10):
 					hut = {}  # hut full (PLAN 10): sleep outside, retry later
 				if v["task"]!="idle":
 					v["prev_task"]=v["task"]; v["prev_pos"]=v["target_pos"]
@@ -2929,14 +2958,14 @@ func _update_villagers(dt: float) -> void:
 					_set_task(v,"sleep",_slot_pos(hut,_building_occupants(hut,int(v["id"]))),hut["id"])
 				else:
 					_set_task(v,"sleep",v["pos"])
-			elif v["hunger"]<=need_at and v["task"]!="eat" and sim_time>=float(v.get("eat_fail_until",0.0)):
+			elif decision == "eat":
 				var k := _nearest_building(v["tribe"],"kitchen",v["pos"])
 				# Kitchen seat cap: inside capacity (5/7) incl. cooks;
 				# when full, wait instead of stacking inside.
 				var seats := 999
 				if not k.is_empty():
 					seats = INSIDE_CAP["kitchen"][clampi(int(k["level"]),1,3)-1]
-				if not k.is_empty() and _building_occupants(k,int(v["id"]))>=seats:
+				if not k.is_empty() and not BuildingsMod.can_enter(_building_occupants(k,int(v["id"])), seats):
 					pass  # kitchen full, try again next tick
 				else:
 					if v["task"]!="idle":
@@ -2946,12 +2975,12 @@ func _update_villagers(dt: float) -> void:
 						_set_task(v,"eat",_slot_pos(k,_building_occupants(k,int(v["id"]))),k["id"])
 					else:
 						_set_task(v,"eat",v["pos"])
-			elif v["mood"]<=30 and v["task"]=="idle":
+			elif decision == "disco":
 				var d := _nearest_building(v["tribe"],"disco",v["pos"])
 				if not d.is_empty() and _building_occupants(d,int(v["id"])) < \
 						INSIDE_CAP["disco"][clampi(int(d["level"]),1,3)-1]:
 					_set_task(v,"disco",d["pos"],d["id"])
-			elif v["mood"]<=5 and v["task"] not in ["idle","sleep","eat","disco"]:
+			elif decision == "quit":
 				# Original: mood<=5 and no disco -> quit work, go idle.
 				if _nearest_building(v["tribe"],"disco",v["pos"]).is_empty():
 					v["task"]="idle"; v["state"]="idle"; v["inside"]=-1
@@ -3318,7 +3347,7 @@ func _villager_task(v: Dictionary, dt: float) -> void:
 		"milk":
 			if v["timer"]>=2.5:
 				v["cargo"]="milk"
-				v["cargo_n"]=mini(3,_skill(v,"labour")+2)
+				v["cargo_n"]=Gathering.cargo_amount(_skill(v,"labour"), v["tribe"]==0 and _chief_near(v))
 				_go_deposit(v)
 		"heal":
 			_shaman_cycle(v,dt)
@@ -3440,7 +3469,7 @@ func _deplete_node(v: Dictionary, task: String) -> void:
 		if gt0.size()>=2 and int(gt0[0])>=0:
 			var key0 := "%d,%d" % [int(gt0[0]),int(gt0[1])]
 			var wear := int(nodes.get(key0,{}).get("wear",0)) + 1
-			if wear >= 4:
+			if Gathering.tree_falls(wear):
 				tile_id[int(gt0[1])*map_w+int(gt0[0])] = _variant(0,int(gt0[0]),int(gt0[1]))
 				nodes.erase(key0)
 			else:
@@ -3488,9 +3517,8 @@ func _rice_cycle(v: Dictionary, dt: float) -> void:
 			var f := _ripe_field(v)
 			if not f.is_empty(): f["stage"]=0.05; f["cursed"]=false
 			v["cargo"]="rice"
-			var ramt := _skill(v,"labour")+2
-			if v["tribe"]==0 and _chief_near(v): ramt=int(round(float(ramt)*1.5))
-			v["cargo_n"]=mini(3,ramt)  # same cargo cap as gathering
+			v["cargo_n"] = Gathering.cargo_amount(_skill(v, "labour"),
+				v["tribe"] == 0 and _chief_near(v))
 			v["rice_phase"]="seed"
 			_go_deposit(v)
 
@@ -3641,16 +3669,14 @@ func _attack_range_px(v: Dictionary) -> float:
 	# (3-7 tiles = 66-154px, matching old weapon ranges). Bow +2 tiles
 	# invented (PLAN weapon, no original value).
 	if v["weapon"] in THROWING:
-		var tiles := clampf(3.0+float(_skill(v,"melee"))/2.0,3.0,7.0)
-		if v["weapon"]=="bow": tiles += 2.0
-		return tiles*TILE_W
+		return Combat.attack_range_tiles(_skill(v, "melee"), v["weapon"]) * TILE_W
 	return 20.0
 
 func _launch_projectile(v: Dictionary, target_pos: Vector2, target_id: int, target_kind: String) -> void:
 	var dist: float = v["pos"].distance_to(target_pos)
 	var g := float(PROJ_GRAVITY.get(v["weapon"],30))
 	# Flight ticks = distance>g ? distance/g : 1 (original), 20 ticks/s.
-	var flight := clampf(dist/270.0, 0.35, 0.95)  # visible arc, original-style throw
+	var flight := Combat.flight_time(dist)  # visible arc, original-style throw
 	v["throw_t"] = 0.38  # thrower wind-up/release pose
 	# Lead a moving target by velocity x flight.
 	var lead := target_pos
@@ -3669,7 +3695,7 @@ func _update_projectiles(dt: float) -> void:
 		pr["t"] = float(pr["t"]) + dt
 		var f: float = clampf(float(pr["t"])/float(pr["flight"]),0.0,1.0)
 		var base: Vector2 = pr["from"].lerp(pr["to"],f)
-		var height := float(pr["gravity"])*1.6*f*(1.0-f)*4.0*0.25
+		var height := Combat.arc_height(float(pr["gravity"]), f)
 		pr["pos"] = base - Vector2(0,height)
 		if f>=1.0:
 			projectiles.erase(pr)
@@ -3687,20 +3713,8 @@ func _add_damage_number(pos: Vector2, amount: float) -> void:
 		damage_numbers.append({"pos":pos+Vector2(0,-34),"text":"-"+str(int(round(amount))),"amount":amount,"t":0.0})
 
 func _resolve_damage(attacker: Dictionary, target: Dictionary, raw: float, is_building: bool, dist_px: float) -> float:
-	var dmg := raw
-	# Chief aura x3/2 only tribe 0 within +-4 tiles of chief.
-	if attacker["tribe"]==0 and _chief_near(attacker):
-		dmg *= 1.5
-	if is_building:
-		dmg = dmg/2.0 if dmg>1.0 else dmg  # halved, 1 stays 1
-	elif int(target.get("inside",-1))>=0:
-		dmg *= 0.5  # inside building half damage
-	# Distance falloff: divided by (distanceClass+1); <1 = no damage.
-	var dclass := int(dist_px/ (10.0*TILE_W))
-	dmg = dmg/float(dclass+1)
-	if dmg<1.0: return 0.0
-	if target.get("shield",false): dmg *= 0.55  # shield invented factor
-	return dmg
+	return Combat.resolve(raw, attacker["tribe"] == 0 and _chief_near(attacker),
+		is_building, int(target.get("inside", -1)) >= 0, dist_px, bool(target.get("shield", false)))
 
 func _apply_hit(attacker: Dictionary, target: Dictionary, dmg: float, is_animal: bool) -> void:
 	if dmg<=0.0: return
@@ -3742,8 +3756,8 @@ func _projectile_impact(pr: Dictionary) -> void:
 	# (original field1616 = throwing skill), defence 9 stationary.
 	var defence := 9
 	if best.has("state") and best["state"]=="go": defence = 5
-	var raw := float(_skill(attacker,"throwing")/3 + int(WEAPON_BONUS.get(pr["weapon"],0))) * \
-		float(rng.randi_range(defence,10))/10.0
+	var raw := Combat.throw_raw(_skill(attacker, "throwing"),
+		int(WEAPON_BONUS.get(pr["weapon"], 0)), rng.randi_range(defence, 10))
 	var dmg := _resolve_damage(attacker,best,raw,false,attacker["pos"].distance_to(land))
 	_apply_hit(attacker,best,dmg,is_animal)
 
@@ -3771,7 +3785,7 @@ func _combat(v: Dictionary, dt: float) -> void:
 		v["cooldown"]=1.1
 		v["thrust_t"]=0.28; v["thrust_dir"]=(tgt["pos"]-v["pos"]).normalized()
 		# Melee/other path: rec124[melee] + rec102[weapon].
-		var raw := float(REC124[clampi(_skill(v,"melee"),0,9)] + int(WEAPON_BONUS.get(v["weapon"],0)))
+		var raw := Combat.melee_raw(_skill(v, "melee"), int(WEAPON_BONUS.get(v["weapon"], 0)))
 		var dmg := _resolve_damage(v,tgt,raw,false,dist)
 		_apply_hit(v,tgt,dmg,v["task"]!="fight")
 		return
@@ -3782,7 +3796,7 @@ func _combat(v: Dictionary, dt: float) -> void:
 			_launch_projectile(v,b["pos"],b["id"],"building")
 			return
 		v["cooldown"]=1.1
-		var rawb := float(REC124[clampi(_skill(v,"melee"),0,9)] + int(WEAPON_BONUS.get(v["weapon"],0)))
+		var rawb := Combat.melee_raw(_skill(v, "melee"), int(WEAPON_BONUS.get(v["weapon"], 0)))
 		var dmgb := _resolve_damage(v,b,rawb,true,distb)
 		if dmgb>0:
 			b["hp"]-=dmgb; _add_hit_flash(b["pos"]); _add_damage_number(b["pos"],dmgb)
@@ -3874,7 +3888,7 @@ func _kill_animal(a: Dictionary, hunter: Dictionary) -> void:
 	# species, order inferred) gathered for meat, decays to bones
 	# node type 7 amount 15; leather is carried to the store.
 	var t := _world_to_tile(a["pos"])
-	var amt := 25 if a["kind"] in ["deer","cow","buffalo"] else 15
+	var amt := Gathering.carcass_meat(a["kind"])
 	# Do not overwrite an existing node/water/building tile.
 	var placed := false
 	for r in range(0,7):
@@ -3893,7 +3907,7 @@ func _kill_animal(a: Dictionary, hunter: Dictionary) -> void:
 				placed=true; break
 	if hunter.has("cargo") and str(hunter.get("cargo",""))=="":
 		hunter["cargo"]="leather"
-		hunter["cargo_n"]=2 if a["kind"] in ["cow","buffalo","goat"] else 1
+		hunter["cargo_n"] = Gathering.leather_yield(a["kind"])
 		_go_deposit(hunter)
 
 func _birth(mother: Dictionary) -> void:
@@ -4075,9 +4089,10 @@ func _update_animals(dt: float) -> void:
 		elif a["kind"]=="goat": a["milk"]=minf(1.0,a["milk"]+dt*0.008)
 		# Deer/boar flee a hunter closing in (original species 2
 		# flees when attacked; a standing deer was a playtest bug).
-		if a["kind"] in ["deer","boar","small"] and a["tribe"]<0:
+		if a["tribe"] < 0:
 			var hunter := _nearest_villager(a["pos"], 105)
-			if not hunter.is_empty() and hunter["task"] in ["hunt","fight","slaughter"]:
+			if not hunter.is_empty() and AnimalsMod.should_flee(a["kind"],
+					a["pos"].distance_to(hunter["pos"]), hunter["task"]):
 				a["target"] = a["pos"] + (a["pos"]-hunter["pos"]).normalized()*190.0
 				a["timer"] = maxf(a["timer"], 1.2)
 		a["timer"]-=dt
@@ -4103,7 +4118,7 @@ func _update_animals(dt: float) -> void:
 						a["target"]=cand; break
 		# Graze briefly, then walk: idle timer pauses are short.
 		var fleeing: bool = a["kind"] in ["deer","boar"] and a["pos"].distance_to(a["target"])>150.0
-		var speed := 52.0 if fleeing else 34.0 if a["kind"] in ["tiger","saber","deer"] else 22.0
+		var speed := AnimalsMod.flee_speed(a["kind"], fleeing)
 		var before: Vector2 = a["pos"]
 		_move_towards(a,a["target"],dt,speed)
 		a["moving"] = a["pos"].distance_to(before) > 0.05
@@ -4343,12 +4358,11 @@ func _enemy_build_action(tribe: int) -> void:
 
 func _send_wave(tribe: int, x: int) -> void:
 	# Zisan: no enemy attack before year 40 (level 4 waves exempt).
-	if level_elapsed < 40.0*60.0 and not (level_idx==3 and captured):
+	if not EnemyMod.wave_allowed(level_elapsed, level_idx, captured):
 		return
 	if wave_active: return
 	# Original: attackers = x/2 + rand(x+1).
-	var size: int = x/2 + rng.randi()%(x+1)
-	if size<=0: size=1
+	var size: int = EnemyMod.wave_size(x, rng.randi() % (x + 1))
 	var q: int = int(LEVELS[level_idx]["q"])
 	var cap := 9
 	if q>=0 and q<12: cap = WAVE_SKILL_CAP[q][difficulty]
@@ -4593,15 +4607,7 @@ func _update_fog() -> void:
 
 # ---------------------------------------------------------------- save/load
 func _ser(v):
-	if v is Vector2: return [v.x,v.y]
-	if v is Vector2i: return [v.x,v.y]
-	if v is Dictionary:
-		var o := {}
-		for k in v.keys(): o[str(k)]=_ser(v[k])
-		return o
-	if v is Array:
-		return v.map(func(x): return _ser(x))
-	return v
+	return Savegame.ser(v)
 
 func save_game(slot: int) -> void:
 	var data := {"version":2,"level":level_idx,"map_w":map_w,"map_h":map_h,
@@ -4629,14 +4635,14 @@ func save_game(slot: int) -> void:
 		if slot>0: _say("Saved slot %d"%slot)
 
 func _deser_pos(a) -> Vector2:
-	return Vector2(float(a[0]),float(a[1])) if a is Array and a.size()>=2 else Vector2.ZERO
+	return Savegame.deser_pos(a)
 
 func load_game(slot: int) -> void:
 	var path := "user://save%d.json" % slot
 	if not FileAccess.file_exists(path):
 		_say("No save in slot %d"%slot); return
 	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
-	if not (data is Dictionary) or int(data.get("version",0))!=2:
+	if not Savegame.valid(data):
 		_say("Save slot %d is old or corrupt"%slot); return
 	if int(data["map_w"])*int(data["map_h"]) != (data["tiles"] as Array).size():
 		_say("Save slot %d is corrupt (map size)"%slot); return

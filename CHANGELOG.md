@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-31 — Modular logic rewrite (fix-v13)
+- Report: docs/FIX-V13.md.
+- Logic split into game/scripts/modules/: needs, task_priority,
+  pathfinding (A*), combat, gathering, villager_ai, buildings,
+  enemy, animals, savegame. Graphics/maps/menus/PLAN unchanged.
+- Movement: A* waypoint following around buildings/terrain,
+  repath when stuck, replacing corner-steering/sliding.
+- Tests: tests/test_modules.gd per-system + in-game (wood, hunt,
+  eat, sleep, fight, assign-enter, birth, path, save/load) PASS;
+  run_tests PASS; smoke 20 levels PASS.
+
 ## 2026-12-30 — Live original play match (fix-v12)
 - Report: docs/FIX-V12.md (JarNova emulator live observations).
 - Flow: LANGUAGE (English only) -> PLAY MUSIC? -> PLAY HELP OPTIONS
