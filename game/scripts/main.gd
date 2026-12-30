@@ -34,15 +34,15 @@ const LEVELS := [
 # Original 12 buildings (gym/range/PIA merged into training per plan) + new.
 # hp fixed: level 3 never drops below level 2 (original bug fixed).
 const BUILDINGS := {
-	"armoury":{"label":"Armoury","w":3,"h":2,"hp":[40,55,70],"cost":[10,5,0],"up":[20,10,0],"worker":3},
+	"armoury":{"label":"Armoury","w":3,"h":2,"hp":[40,55,70],"cost":[20,10,0],"up":[10,5,0],"worker":3},
 	"training":{"label":"Training","w":5,"h":4,"hp":[70,100,110],"cost":[15,15,0],"up":[40,30,0],"worker":7},
-	"hut":{"label":"Hut (10)","w":4,"h":2,"hp":[25,40,90],"cost":[5,10,0],"up":[15,5,0],"worker":3},
+	"hut":{"label":"Hut (10)","w":4,"h":2,"hp":[25,40,90],"cost":[15,5,0],"up":[5,10,0],"worker":3},
 	"chief_hut":{"label":"Chief's Hut","w":4,"h":4,"hp":[120,130,140],"cost":[50,50,0],"up":[30,20,0],"worker":5},
-	"kitchen":{"label":"Kitchen","w":4,"h":3,"hp":[60,80,90],"cost":[10,20,0],"up":[30,20,0],"worker":5},
-	"store":{"label":"Store","w":3,"h":3,"hp":[50,70,90],"cost":[18,18,0],"up":[25,20,0],"worker":5},
-	"disco":{"label":"Disco","w":5,"h":4,"hp":[90,110,120],"cost":[10,25,0],"up":[30,25,0],"worker":6},
-	"sanctuary":{"label":"Sanctuary","w":3,"h":3,"hp":[50,60,90],"cost":[10,0,10],"up":[0,20,10],"worker":3},
-	"nursery":{"label":"Nursery","w":4,"h":4,"hp":[40,50,90],"cost":[10,5,0],"up":[20,10,0],"worker":3},
+	"kitchen":{"label":"Kitchen","w":4,"h":3,"hp":[60,80,90],"cost":[30,20,0],"up":[10,20,0],"worker":5},
+	"store":{"label":"Store","w":3,"h":3,"hp":[50,70,90],"cost":[25,20,0],"up":[18,18,0],"worker":5},
+	"disco":{"label":"Disco","w":5,"h":4,"hp":[90,110,120],"cost":[30,25,0],"up":[10,25,0],"worker":6},
+	"sanctuary":{"label":"Sanctuary","w":3,"h":3,"hp":[50,60,90],"cost":[0,20,10],"up":[10,0,10],"worker":3},
+	"nursery":{"label":"Nursery","w":4,"h":4,"hp":[40,50,90],"cost":[20,10,0],"up":[10,5,0],"worker":3},
 	"tower":{"label":"Tower","w":1,"h":1,"hp":[50,70,90],"cost":[10,10,0],"up":[10,10,0],"worker":2},
 	"church":{"label":"Church","w":3,"h":4,"hp":[60,80,100],"cost":[20,15,0],"up":[25,20,0],"worker":3},
 	"shop":{"label":"Shop","w":3,"h":3,"hp":[50,70,90],"cost":[15,10,0],"up":[20,15,0],"worker":3},
@@ -188,7 +188,7 @@ var build_mode := ""
 var spell_mode := ""
 var save_slot := 1
 var settings := {"music":true,"music_vol":0.7,"sound":true,"sound_vol":0.7,
-	"speed":1.0,"difficulty":0,"fullscreen":false,"language":"English"}
+	"speed":1.0,"difficulty":0,"fullscreen":false,"language":"English","hints":true}
 var rng := RandomNumberGenerator.new()
 var camera: Camera2D
 var tile_tex := {}
@@ -241,6 +241,8 @@ var enemy_stock_stage := [0,0,0]     # rec277/278 weapon stock grants
 var objective_text := ""
 # Score counters (video 53:20 SCORE screen): per tribe built/razed/killed.
 var score_stats := [{}, {}, {}]
+var toolbar_panel: PanelContainer
+var flow_custom := false
 var map_panel: PanelContainer
 var map_view: TextureRect
 var build_info_panel: PanelContainer
@@ -325,12 +327,16 @@ func _ready() -> void:
 	add_child(music_player)
 	music_player.finished.connect(_next_music)
 	_build_ui()
-	_show_main_menu()
+	_show_language_menu()
 	_play_music()
 	var args := OS.get_cmdline_user_args()
-	if "--shot-menu" in args or "--shot-story" in args or "--shot-help" in args:
+	if "--shot-menu" in args or "--shot-story" in args or "--shot-help" in args or "--shot-options" in args or "--shot-build" in args or "--shot-language" in args:
 		if "--shot-story" in args: start_level(0)
 		elif "--shot-help" in args: _show_help()
+		elif "--shot-options" in args: _show_options()
+		elif "--shot-build" in args: start_level(0); story_pages=[]; menu_panel.visible=false; paused=false; build_panel.visible=true
+		elif "--shot-language" in args: _show_language_menu()
+		elif "--shot-menu" in args: _show_main_menu()
 		await get_tree().create_timer(1.5).timeout
 		var shot2 := "res://screenshot.png"
 		for a in args:
@@ -581,7 +587,10 @@ func _build_ui() -> void:
 	# Cooked/rice (plan systems) follow smaller; year/season at right.
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	panel.add_theme_stylebox_override("panel", _parchment())
+	var torn := _parchment(Color(0.80,0.63,0.38,0.98))
+	torn.border_width_bottom = 5
+	torn.border_color = Color(0.45,0.30,0.14)
+	panel.add_theme_stylebox_override("panel", torn)
 	ui_layer.add_child(panel)
 	var hud_row := HBoxContainer.new()
 	hud_row.add_theme_constant_override("separation", 7)
@@ -630,7 +639,7 @@ func _build_ui() -> void:
 	name_box.add_child(hp_row)
 	sel_refs["hp_label"] = _chunky(Label.new(), 20, Color(0.95,0.30,0.20))
 	hp_row.add_child(sel_refs["hp_label"])
-	sel_refs["hp_bar"] = _bar(hp_row, 110, Color(0.85,0.22,0.15))
+	sel_refs["hp_bar"] = _bar(hp_row, 110, Color(0.25,0.80,0.30))
 	var row2 := HBoxContainer.new()
 	row2.add_theme_constant_override("separation", 8)
 	sv.add_child(row2)
@@ -713,16 +722,26 @@ func _build_ui() -> void:
 	msg_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	msg_row.add_child(msg_label)
 	hint_label = Label.new()
-	hint_label.text = "7   9   3~   WASD scroll · wheel zoom · right-click order"
+	hint_label.text = "Q menu · WASD scroll · wheel zoom · right-click order"
 	hint_label.add_theme_font_size_override("font_size", 14)
 	hint_label.add_theme_color_override("font_color", Color(0.55,0.42,0.24,0.75))
 	msg_row.add_child(hint_label)
+	var keypad := GridContainer.new()
+	keypad.columns = 3
+	keypad.add_theme_constant_override("h_separation", 3)
+	keypad.add_theme_constant_override("v_separation", 0)
+	for kn in ["7","8","9","4","5","6","1","2","3"]:
+		var kl := _chunky(Label.new(), 12, Color(0.45,0.30,0.14))
+		kl.text = kn
+		keypad.add_child(kl)
+	msg_row.add_child(keypad)
 	var bar := HBoxContainer.new()
+	toolbar_panel = bar_panel
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	bar.add_theme_constant_override("separation", 4)
 	bv2.add_child(bar)
 	var actions: Array = [
-		["Build","build", func(): build_panel.visible = not build_panel.visible],
+		["BUILD","build", func(): build_panel.visible = not build_panel.visible],
 		["Food","food", func(): _action_order("food")],
 		["Wood","wood", func(): _action_order("wood")],
 		["Stone","stone", func(): _action_order("stone")],
@@ -736,12 +755,14 @@ func _build_ui() -> void:
 		["Shop","shop", func(): _action_order("shop")],
 		["Disco","disco", func(): _action_order("disco")],
 		["Bath","bath", func(): _action_order("bath")],
-		["Call Arms","fight", func(): _call_to_arms()],
-		["Form Up","train", func(): _form_up()],
-		["Villagers","scout", func(): _villagers_info()],
+		["CALL TO ARMS!","fight", func(): _call_to_arms()],
+		["FORM UP","train", func(): _form_up()],
+		["VILLAGERS","scout", func(): _villagers_info()],
 		["Spell","spell", func(): _cycle_spell()],
 		["Map","scout", func(): _toggle_map()],
+		["INFO: NONE","scout", func(): _villagers_info()],
 		["Pause","", func(): _toggle_pause_menu()],
+		["OK","", func(): build_panel.visible=false; map_panel.visible=false; _say("OK")],
 	]
 	for a in actions:
 		var b := Button.new()
@@ -753,8 +774,8 @@ func _build_ui() -> void:
 			b.expand_icon = true
 			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		else:
-			b.text = "||"  # original green pause mark, bottom strip
-			b.add_theme_color_override("font_color", Color(0.15,0.65,0.20))
+			b.text = "✓" if a[0]=="OK" else "||"  # green check / pause, bottom strip
+			b.add_theme_color_override("font_color", Color(0.10,0.70,0.18))
 			b.add_theme_font_size_override("font_size", 22)
 		b.pressed.connect(a[2])
 		var aname: String = a[0]
@@ -762,30 +783,35 @@ func _build_ui() -> void:
 		bar.add_child(b)
 	# Build panel (plan menu kept, parchment, above bottom strip).
 	build_panel = PanelContainer.new()
-	build_panel.position = Vector2(12, 170)
+	build_panel.position = Vector2(12, 52)
 	build_panel.visible = false
 	build_panel.add_theme_stylebox_override("panel", _parchment())
 	ui_layer.add_child(build_panel)
 	var bv := VBoxContainer.new()
 	build_panel.add_child(bv)
 	var bl := _chunky(Label.new(), 18, Color(0.45,0.28,0.12))
-	bl.text = "Build (click, then click land)"
+	bl.text = "BUILD"
 	bv.add_child(bl)
+	var bscroll := ScrollContainer.new()
+	bscroll.custom_minimum_size = Vector2(440, 300)
+	bv.add_child(bscroll)
 	var bgrid := GridContainer.new()
-	bgrid.columns = 2
-	bv.add_child(bgrid)
+	bgrid.columns = 1
+	bscroll.add_child(bgrid)
 	for bname in BUILD_ORDER:
 		var d: Dictionary = BUILDINGS[bname]
-		var bb := _btn(bgrid, "%s
-%dw %ds %db" % [d["label"], d["cost"][0], d["cost"][1], d["cost"][2]],
-			func(): build_mode = bname; _say("Place: " + d["label"]))
+		var bb := _btn(bgrid, "%s  %dw %ds %db
+%s" % [d["label"].to_upper(), d["cost"][0], d["cost"][1], d["cost"][2], BUILDING_DESC.get(bname,"")],
+			func(): build_mode = bname; _say("PLACE THE BUILDING."))
 		var btex: Texture2D = building_tex.get(bname+"1")
 		if bname=="hut" and new_tex.has("long_hut"): btex = new_tex["long_hut"]
 		if btex:
 			bb.icon = btex
 			bb.expand_icon = true
 			bb.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-			bb.custom_minimum_size = Vector2(190,52)
+			bb.custom_minimum_size = Vector2(400,56)
+		bb.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		bb.clip_text = true
 	var bridge_btn := _btn(bv, "Bridge (5 wood, armoury worker)", func(): build_mode = "bridge"; _say("Click water for bridge"))
 	if new_tex.has("bridge"): bridge_btn.icon = new_tex["bridge"]; bridge_btn.expand_icon = true
 	_btn(bv, "Net trap (10w, armoury L1, worker places)", func(): build_mode = "trap_net"; _say("Click land for net trap"))
@@ -802,6 +828,14 @@ func _build_ui() -> void:
 	_btn(bv, "Cancel upgrade/repair", func(): _cancel_selected_work())
 	_btn(bv, "Recipe: next", func(): _cycle_recipe())
 	_btn(bv, "Craft weapon: next", func(): _cycle_craft())
+	var brow := HBoxContainer.new()
+	bv.add_child(brow)
+	var okb := _btn(brow, "✓", func(): build_panel.visible = false)
+	okb.add_theme_color_override("font_color", Color(0.10,0.70,0.18))
+	okb.add_theme_font_size_override("font_size", 26)
+	var xb := _btn(brow, "X", func(): build_mode = ""; build_panel.visible = false; _refresh_hud())
+	xb.add_theme_color_override("font_color", Color(0.85,0.15,0.10))
+	xb.add_theme_font_size_override("font_size", 26)
 	for c in bv.get_children():
 		if c is Button: _style_btn(c)
 	# Build info parchment (video 14:00 kitchen / 31:15 armoury):
@@ -898,24 +932,53 @@ func _menu_art(v: VBoxContainer, name: String, w: float) -> void:
 	tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	v.add_child(tr)
 
+func _show_language_menu() -> void:
+	# Live original: language parchment first. Zisan plan: English
+	# only, so ENGLISH is the one choice (other languages removed).
+	in_game = false
+	var v := _menu_box("LANGUAGE")
+	_menu_art(v, "title_art", 150.0)
+	_btn(v, "▶ ENGLISH ◀", func(): _show_play_music_menu())
+	_refresh_hud()
+
+func _show_play_music_menu() -> void:
+	# Live original title parchment: "PLAY MUSIC?"
+	var v := _menu_box("PLAY MUSIC?")
+	_menu_art(v, "background_pi8", 300.0)
+	_btn(v, "YES", func(): settings["music"]=true; _save_settings(); _play_music(); _show_main_menu())
+	_btn(v, "NO", func(): settings["music"]=false; _save_settings(); _play_music(); _show_main_menu())
+
 func _show_main_menu() -> void:
+	# Live original main menu: PLAY HELP OPTIONS ABOUT EXIT.
 	in_game = false
 	paused = false
 	var v := _menu_box("PREHISTORIC TRIBES")
 	_menu_art(v, "title_art", 150.0)
 	_menu_art(v, "background_pi8", 300.0)
-	_btn(v, "Campaign (12 levels, all unlocked)", func(): _show_level_menu(false))
-	_btn(v, "Custom Game (custom maps)", func(): _show_level_menu(true))
-	_btn(v, "Load Game", func(): _show_save_menu(false))
-	_btn(v, "Options / Settings", func(): _show_options())
-	_btn(v, "Help", func(): _show_help())
-	_btn(v, "About", func(): _show_about())
-	_btn(v, "Quit", func(): get_tree().quit())
+	_btn(v, "PLAY", func(): _show_play_menu())
+	_btn(v, "HELP", func(): _show_help())
+	_btn(v, "OPTIONS", func(): _show_options())
+	_btn(v, "ABOUT", func(): _show_about())
+	_btn(v, "EXIT", func(): get_tree().quit())
 	_refresh_hud()
 
+func _show_play_menu() -> void:
+	var v := _menu_box("PLAY")
+	_btn(v, "CAMPAIGN", func(): flow_custom=false; _show_difficulty_menu())
+	_btn(v, "CUSTOM", func(): flow_custom=true; _show_difficulty_menu())
+	_btn(v, "LOAD", func(): _show_save_menu(false))
+	_btn(v, "BACK", func(): _show_main_menu())
+
+func _show_difficulty_menu() -> void:
+	var v := _menu_box("DIFFICULTY")
+	_btn(v, "▶ EASY ◀" if difficulty==0 else "EASY", func(): difficulty=0; _save_settings(); _show_level_menu(flow_custom))
+	_btn(v, "▶ HARD ◀" if difficulty==1 else "HARD", func(): difficulty=1; _save_settings(); _show_level_menu(flow_custom))
+	_btn(v, "BACK", func(): _show_play_menu())
+
 func _show_level_menu(custom: bool = false) -> void:
-	# Campaign maps and Custom maps are separate lists (Zisan 29 Dec).
-	var v := _menu_box("Custom Game" if custom else "Campaign")
+	# Campaign maps and Custom maps are separate lists (Zisan 29 Dec),
+	# all unlocked (plan). Campaign 1 asks the tutorial prompt.
+	var v := _menu_box("CUSTOM" if custom else "CAMPAIGN")
 	var grid := GridContainer.new()
 	grid.columns = 2
 	v.add_child(grid)
@@ -923,27 +986,46 @@ func _show_level_menu(custom: bool = false) -> void:
 	for n in idxs.size():
 		var i: int = idxs[n]
 		var lv: Dictionary = LEVELS[i]
-		_btn(grid, "%d. %s — %s" % [n+1, lv["name"], lv["kind"]],
-			func(): start_level(i))
-	_btn(v, "Back", func(): _show_main_menu())
+		if i==0:
+			_btn(grid, "1. OUTSIDE — TUTORIAL", func(): _show_tutorial_prompt())
+		else:
+			_btn(grid, "%d. %s — %s" % [n+1, lv["name"].to_upper(), lv["kind"]],
+				func(): start_level(i))
+	_btn(v, "BACK", func(): _show_difficulty_menu())
+
+func _show_tutorial_prompt() -> void:
+	var v := _menu_box("PLAY TUTORIAL?")
+	_btn(v, "YES", func(): start_level(0))
+	_btn(v, "NO", func(): start_level(1))
+
+func _opt_row(v: VBoxContainer, label: String, value: String, fn: Callable) -> void:
+	# Live OPTIONS: MUSIC ON / HINTS ON with ◀ ▶ triangles.
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(row)
+	var l := _chunky(Label.new(), 22, Color(0.45,0.28,0.12))
+	l.text = label
+	row.add_child(l)
+	_btn(row, "◀", fn)
+	var val := _chunky(Label.new(), 22, Color(0.45,0.28,0.12))
+	val.text = value
+	row.add_child(val)
+	_btn(row, "▶", fn)
 
 func _show_options() -> void:
-	var v := _menu_box("Options")
-	_btn(v, "Music: %s" % ("On" if settings["music"] else "Off"), func():
+	var v := _menu_box("OPTIONS")
+	_opt_row(v, "MUSIC", "ON" if settings["music"] else "OFF", func():
 		settings["music"] = not settings["music"]; _save_settings(); _play_music(); _show_options())
+	_opt_row(v, "HINTS", "ON" if settings.get("hints",true) else "OFF", func():
+		settings["hints"] = not settings.get("hints",true); _save_settings(); _show_options())
 	_btn(v, "Music volume: %d%%" % int(settings["music_vol"]*100), func():
 		settings["music_vol"] = fmod(settings["music_vol"] + 0.25, 1.01)
 		_save_settings(); _play_music(); _show_options())
 	_btn(v, "Sound: %s" % ("On" if settings["sound"] else "Off"), func():
 		settings["sound"] = not settings["sound"]; _save_settings(); _show_options())
-	_btn(v, "Sound volume: %d%%" % int(settings["sound_vol"]*100), func():
-		settings["sound_vol"] = fmod(settings["sound_vol"] + 0.25, 1.01)
-		_save_settings(); _show_options())
 	_btn(v, "Game speed: x%.1f" % game_speed, func():
 		game_speed = 0.5 if game_speed >= 4.0 else game_speed * 2.0
 		_save_settings(); _show_options())
-	_btn(v, "Difficulty: %s" % ("Hard" if difficulty else "Easy"), func():
-		difficulty = 1 - difficulty; _save_settings(); _show_options())
 	_btn(v, "Fullscreen: %s" % ("On" if settings["fullscreen"] else "Off"), func():
 		settings["fullscreen"] = not settings["fullscreen"]
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN
@@ -952,7 +1034,7 @@ func _show_options() -> void:
 	var ll := Label.new()
 	ll.text = "Language: English"
 	v.add_child(ll)
-	_btn(v, "Back", func(): _show_main_menu() if not in_game else _toggle_pause_menu())
+	_btn(v, "BACK", func(): _show_main_menu() if not in_game else _toggle_pause_menu())
 
 func _show_help() -> void:
 	var v := _menu_box("Help")
@@ -1022,12 +1104,12 @@ func _toggle_pause_menu() -> void:
 		paused = false
 		return
 	paused = true
-	# Original pause parchment (video 13:50 etc): RESUME LOAD SAVE
-	# OPTIONS HELP QUIT, in that order. MAIN MENU is our extra.
+	# Live pause: RESUME SAVE OPTIONS HELP QUIT. Video pause also
+	# showed LOAD, so LOAD stays (reconciled, report FIX-V12).
 	var v := _menu_box("")
 	_btn(v, "RESUME", func(): menu_panel.visible = false; paused = false)
-	_btn(v, "LOAD", func(): _show_save_menu(false))
 	_btn(v, "SAVE", func(): _show_save_menu(true))
+	_btn(v, "LOAD", func(): _show_save_menu(false))
 	_btn(v, "OPTIONS", func(): _show_options())
 	_btn(v, "HELP", func(): _show_help())
 	_btn(v, "MAIN MENU", func(): _show_main_menu())
@@ -1097,7 +1179,10 @@ func _show_story_page() -> void:
 	if "Jafar" in line: speaker = "JAFAR"
 	elif line.begins_with("Chief") or "Chief!" in line: speaker = "TRIBESMAN"
 	elif story_page == 0: speaker = "ELDER"
-	var v := _menu_box(speaker)
+	var v := _menu_box(str(lv["name"]).to_upper())
+	var sp := _chunky(Label.new(), 18, Color(0.85,0.20,0.10))
+	sp.text = speaker
+	v.add_child(sp)
 	# Speech box sits at the top, like original dialogue (not centre).
 	menu_panel.anchor_left=0.5; menu_panel.anchor_right=0.5
 	menu_panel.anchor_top=0.0; menu_panel.anchor_bottom=0.0
@@ -1108,7 +1193,7 @@ func _show_story_page() -> void:
 	var l := Label.new()
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size = Vector2(720,0)
-	_chunky(l, 21, Color(0.40,0.24,0.10))
+	_chunky(l, 21, Color(1.0,0.85,0.20))
 	l.text = line
 	v.add_child(l)
 	var pg := Label.new()
@@ -4654,6 +4739,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F5: save_game(save_slot)
 			KEY_F9: load_game(save_slot)
 			KEY_B: build_panel.visible=not build_panel.visible
+			KEY_Q: _toggle_toolbar()
 			KEY_M: _toggle_map()
 		return
 	if not in_game or menu_panel.visible: return
@@ -4683,11 +4769,22 @@ func _unhandled_input(event: InputEvent) -> void:
 			_order_at(get_global_mouse_position())
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
+		queue_redraw()  # blue corner cursor follows mouse
 		if cam_dragging:
 			camera.position=cam_start-(mm.position-drag_start)/camera.zoom.x
 			_clamp_camera(); queue_redraw()
 		elif selecting:
 			select_now=mm.position; queue_redraw()
+
+func _toggle_toolbar() -> void:
+	# Q toolbar (live original): BUILD / CALL TO ARMS! / FORM UP /
+	# VILLAGERS / INFO: NONE on the red-brown menu strip.
+	if not in_game: return
+	toolbar_panel.visible = not toolbar_panel.visible
+	if toolbar_panel.visible:
+		toolbar_panel.add_theme_stylebox_override("panel",
+			_parchment(Color(0.62,0.30,0.20,0.97)))
+		_say("BUILD · CALL TO ARMS! · FORM UP · VILLAGERS · INFO: NONE")
 
 func _place_build_mode(world: Vector2) -> void:
 	var t := _world_to_tile(world)
@@ -4822,7 +4919,7 @@ func _refresh_hud() -> void:
 	hud_label.text = "Year %d %s %s x%.0f%s" % [year,_season(),
 		"Night" if _is_night() else "Day",game_speed," PAUSED" if paused else ""]
 	# Bottom parchment strip always carries message/objective.
-	msg_label.text = message if (message!="" and sim_time<message_until) else objective_text
+	msg_label.text = message if (message!="" and sim_time<message_until) else (objective_text if settings.get("hints",true) else "")
 	# Selected panel (frame_159 layout).
 	var sel := _selected_villagers()
 	var b := _selected_building_dict()
@@ -5206,7 +5303,7 @@ func _draw() -> void:
 			draw_rect(Rect2(bp,Vector2(bw,5)),Color(0.08,0.08,0.08))
 			var frac := clampf(float(b["hp"])/maxf(float(b["max_hp"]),1.0),0,1)
 			draw_rect(Rect2(bp+Vector2(1,1),Vector2((bw-2)*frac,3)),
-				Color(0.25,0.85,0.30) if frac>0.5 else Color(0.95,0.75,0.20) if frac>0.25 else Color(0.90,0.25,0.18))
+				Color(0.25,0.85,0.30) if frac>0.25 else Color(0.90,0.25,0.18))
 		# Blue corner brackets on the selected building (frame_630).
 		if b["id"]==selected_building:
 			var r := rect.grow(7)
@@ -5349,6 +5446,13 @@ func _draw() -> void:
 			else:
 				draw_line(wh-wd*7,wh+wd*13,Color(0.42,0.28,0.12),2.2)
 				draw_line(wh+wd*13,wh+wd*18,Color(0.88,0.88,0.82),2.6)
+		# "!" speech bubble: hungry / unhappy / fleeing (live).
+		if v["tribe"]==0 and (float(v["hunger"])<20.0 or float(v["mood"])<25.0 or task=="flee"):
+			var bp2 := p+Vector2(-13,-44+sin(sim_time*4.0+float(v["id"]))*1.5)
+			draw_circle(bp2,6.5,Color(0.95,0.97,1.0,0.95))
+			draw_circle(bp2+Vector2(3,6),2.0,Color(0.95,0.97,1.0,0.95))
+			draw_string(ThemeDB.fallback_font,bp2+Vector2(-1.5,4),"!",
+				HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color(0.85,0.15,0.10))
 		if v["hp"]<v["max_hp"]*0.6:
 			draw_rect(Rect2(p+Vector2(-8,-30),Vector2(16,3)),Color(0.4,0,0))
 			draw_rect(Rect2(p+Vector2(-8,-30),Vector2(16*v["hp"]/v["max_hp"],3)),Color.GREEN)
@@ -5412,6 +5516,18 @@ func _draw() -> void:
 				var lr := 46.0 if v["weapon"]=="torch" else 22.0
 				for ri in 4:
 					draw_circle(v["pos"]+Vector2(0,-14),lr-ri*8.0,Color(1,0.74,0.34,0.035*na))
+	# Blue corner cursor on the mouse tile (live original).
+	if in_game and not menu_panel.visible:
+		var mp := get_global_mouse_position()
+		var mt := _world_to_tile(mp)
+		var mr := Rect2(mt.x*TILE_W, mt.y*TILE_H, TILE_W, TILE_H).grow(2)
+		var CL := 7.0
+		for corner in [mr.position, mr.position+Vector2(mr.size.x,0),
+				mr.position+Vector2(0,mr.size.y), mr.position+mr.size]:
+			var cdx := CL if corner.x<mr.position.x+mr.size.x*0.5 else -CL
+			var cdy := CL if corner.y<mr.position.y+mr.size.y*0.5 else -CL
+			draw_line(corner,corner+Vector2(cdx,0),Color(0.20,0.55,1.0),2.2)
+			draw_line(corner,corner+Vector2(0,cdy),Color(0.20,0.55,1.0),2.2)
 	# Drag box.
 	if selecting and select_start.distance_to(select_now)>=6:
 		var a:=_screen_to_world(select_start); var b:=_screen_to_world(select_now)

@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-30 — Live original play match (fix-v12)
+- Report: docs/FIX-V12.md (JarNova emulator live observations).
+- Flow: LANGUAGE (English only) -> PLAY MUSIC? -> PLAY HELP OPTIONS
+  ABOUT EXIT -> PLAY>CAMPAIGN/CUSTOM>DIFFICULTY EASY/HARD>tutorial prompt.
+- OPTIONS MUSIC/HINTS ON/OFF with triangles; OUTSIDE banner, yellow
+  dialogue; torn tan HUD, green check/pause, keypad grid, Q red menu,
+  blue corner cursor, green HP bars, "!" speech bubbles.
+- Q toolbar BUILD/CALL TO ARMS!/FORM UP/VILLAGERS/INFO: NONE.
+- Build menu scroll + check/X + descriptions; live costs hut 15/5,
+  store 25/20, kitchen 30/20.
+- Pause RESUME SAVE LOAD OPTIONS HELP QUIT (LOAD kept from video).
+
 ## 2026-12-30 — YouTube LGgLRj9mhBg frame match (fix-v11)
 - Report: docs/FIX-V11.md (642 frames, Wastelands HARD 53:30).
 - Pause menu RESUME/LOAD/SAVE/OPTIONS/HELP/QUIT; save-over confirm
