@@ -529,6 +529,38 @@ func _init() -> void:
 	assert(main.projectiles.size()==1 and float(main.projectiles[0]["flight"])>=0.35, "projectile visible flight")
 	assert(float(hunter2.get("throw_t",0.0))>0.0, "throw pose")
 	main.projectiles.clear()
+	# --- fix-v10 checks (1h video frames) ---
+	main.start_level(11)
+	main._refresh_hud()
+	assert("/" in main.hud_values["people"].text, "population x/y in top bar")
+	assert(main._housing_cap(0) >= 10, "housing cap from huts/chief")
+	var sel10 = null
+	for v in main.villagers:
+		if v["tribe"]==0 and v["age"]>=14: sel10=v; break
+	main.selected_list=[sel10["id"]]; main.selected_building=-1
+	main._refresh_hud()
+	assert(main.sel_panel.visible, "selected panel visible")
+	assert(main.sel_refs["name"].text == str(sel10["name"]).to_upper(), "selected name panel")
+	assert(main.sel_refs["skills"].size()==9, "skill icons+numbers panel")
+	assert(main.msg_label.text != "", "bottom parchment message strip")
+	# bottom action bar = icon buttons (tooltip, no text label)
+	var icon_btns := 0
+	var stack: Array = [main.ui_layer]
+	while stack.size()>0:
+		var n = stack.pop_back()
+		for ch in n.get_children(): stack.append(ch)
+		if n is Button and n.tooltip_text in ["Build","Food","Wood","Hunt","Pause"]:
+			assert(n.text in ["","||"], "icon button not text button: "+n.tooltip_text)
+			icon_btns += 1
+	assert(icon_btns>=5, "bottom icon bar present")
+	# needs-worker "!" logic + hit starburst lifecycle
+	var kitchen_i: int = main._add_building("kitchen",0,Vector2i(20,20),1,true)
+	assert(main._needs_worker(main.buildings[kitchen_i]), "empty kitchen needs worker")
+	main.hit_flashes.clear()
+	main._add_hit_flash(sel10["pos"])
+	assert(main.hit_flashes.size()==1, "hit starburst spawned")
+	for i in 20: main._update_projectiles(1.0/30.0)
+	assert(main.hit_flashes.is_empty(), "hit starburst expires")
 	# scale test
 	main.start_level(11)
 	for i in 900:

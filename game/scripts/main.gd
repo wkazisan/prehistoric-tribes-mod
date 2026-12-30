@@ -207,6 +207,11 @@ var build_panel: PanelContainer
 var minimap: TextureRect
 var hud_values := {}
 var msg_label: Label
+var hint_label: Label
+var sel_panel: PanelContainer
+var sel_refs := {}
+var hit_flashes: Array = []   # {pos,t} white starburst on hit (original)
+var chunky_font: SystemFont
 var last_drum_time := -100.0
 var last_disease_time := -100.0
 var music_player: AudioStreamPlayer
@@ -507,127 +512,265 @@ func _style_btn(b: Button) -> void:
 	b.add_theme_color_override("font_hover_color", Color(0.18,0.11,0.05))
 	b.add_theme_font_size_override("font_size", 15)
 
+func _chunky(l: Label, size: int, col: Color = Color(1.0,0.82,0.25)) -> Label:
+	# Original HUD font: chunky yellow pixel letters, dark outline.
+	if chunky_font == null:
+		chunky_font = SystemFont.new()
+		chunky_font.font_names = PackedStringArray(["DejaVu Sans","Arial Black","Arial"])
+		chunky_font.font_weight = 900
+	l.add_theme_font_override("font", chunky_font)
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_outline_color", Color(0.23,0.12,0.04))
+	l.add_theme_constant_override("outline_size", maxi(4, size/4))
+	return l
+
+func _hud_icon(parent: Control, path: String, px: int = 24) -> TextureRect:
+	var tr := TextureRect.new()
+	tr.texture = _load_tex(path)
+	tr.custom_minimum_size = Vector2(px,px)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	parent.add_child(tr)
+	return tr
+
+func _bar(parent: Control, w: float, fg: Color) -> ProgressBar:
+	var pb := ProgressBar.new()
+	pb.min_value = 0; pb.max_value = 100; pb.value = 100
+	pb.show_percentage = false
+	pb.custom_minimum_size = Vector2(w,13)
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.16,0.10,0.05); bg.set_corner_radius_all(3)
+	bg.border_color = Color(0.35,0.22,0.10); bg.set_border_width_all(1)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = fg; fill.set_corner_radius_all(3)
+	pb.add_theme_stylebox_override("background", bg)
+	pb.add_theme_stylebox_override("fill", fill)
+	parent.add_child(pb)
+	return pb
+
+func _housing_cap(tribe: int) -> int:
+	var cap := 0
+	for b in buildings:
+		if b["tribe"]==tribe and b["hp"]>0 and b["built"] and b["type"] in ["hut","chief_hut","low_chief"]:
+			cap += 10
+	return cap
+
+func _needs_worker(b: Dictionary) -> bool:
+	# Original yellow "!" over a building with nobody working in it.
+	if b["tribe"]!=0 or not b["built"] or b["hp"]<=0: return false
+	if b["type"] not in ["kitchen","armoury","disco","sanctuary","training","store","shop","byre","church","nursery"]:
+		return false
+	return _building_occupants(b) == 0
+
+func _add_hit_flash(pos: Vector2) -> void:
+	hit_flashes.append({"pos":pos+Vector2(0,-14),"t":0.0})
+
 func _build_ui() -> void:
 	ui_layer = CanvasLayer.new()
 	add_child(ui_layer)
-	# Top parchment HUD with original resource icons (original game style).
+	# ---- Top parchment strip, ORIGINAL order (frame_630/1449):
+	# population x/y, food(berry), wood, stone, bones — chunky yellow.
+	# Cooked/rice (plan systems) follow smaller; year/season at right.
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	panel.add_theme_stylebox_override("panel", _parchment())
 	ui_layer.add_child(panel)
 	var hud_row := HBoxContainer.new()
-	hud_row.add_theme_constant_override("separation", 10)
+	hud_row.add_theme_constant_override("separation", 7)
 	panel.add_child(hud_row)
-	var items := [["food","hud_basket_food"],["cooked","hud_cooked_food"],
+	var items := [["people","gender_male"],["food","hud_berries"],
 		["wood","hud_wood_logs"],["stone","hud_stone_pile"],["bones","hud_bones_pile"],
-		["rice","task_cat07_basket"],["people","gender_male"]]
+		["cooked","hud_cooked_food"],["rice","task_cat07_basket"]]
 	for it in items:
+		var main_res: bool = it[0] in ["people","food","wood","stone","bones"]
+		var htr := _hud_icon(hud_row, "res://assets_local/icons/%s.png" % it[1], 26 if main_res else 19)
+		if it[0]=="food": htr.modulate = Color(1.7,0.55,0.50)
+		var val := _chunky(Label.new(), 24 if main_res else 17,
+			Color(1.0,0.82,0.25) if main_res else Color(0.45,0.30,0.14))
+		hud_row.add_child(val)
+		hud_values[it[0]] = val
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hud_row.add_child(spacer)
+	hud_label = _chunky(Label.new(), 17, Color(0.45,0.30,0.14))
+	hud_row.add_child(hud_label)
+	# ---- Selected panel (frame_159): portrait, NAME, heart+HP+bar,
+	# sex+age, mood face, hunger bar, tired-Z bar, skill icons+numbers.
+	sel_panel = PanelContainer.new()
+	sel_panel.position = Vector2(10, 50)
+	sel_panel.add_theme_stylebox_override("panel", _parchment(Color(0.90,0.77,0.52,0.96)))
+	sel_panel.visible = false
+	ui_layer.add_child(sel_panel)
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", 3)
+	sel_panel.add_child(sv)
+	var row1 := HBoxContainer.new()
+	row1.add_theme_constant_override("separation", 8)
+	sv.add_child(row1)
+	var portrait := TextureRect.new()
+	portrait.custom_minimum_size = Vector2(46,46)
+	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	row1.add_child(portrait)
+	sel_refs["portrait"] = portrait
+	var name_box := VBoxContainer.new()
+	row1.add_child(name_box)
+	sel_refs["name"] = _chunky(Label.new(), 26)
+	name_box.add_child(sel_refs["name"])
+	var hp_row := HBoxContainer.new()
+	name_box.add_child(hp_row)
+	sel_refs["hp_label"] = _chunky(Label.new(), 20, Color(0.95,0.30,0.20))
+	hp_row.add_child(sel_refs["hp_label"])
+	sel_refs["hp_bar"] = _bar(hp_row, 110, Color(0.85,0.22,0.15))
+	var row2 := HBoxContainer.new()
+	row2.add_theme_constant_override("separation", 8)
+	sv.add_child(row2)
+	sel_refs["row2"] = row2
+	sel_refs["sex_icon"] = _hud_icon(row2, "res://assets_local/icons/gender_male.png", 20)
+	sel_refs["sex_age"] = _chunky(Label.new(), 20)
+	row2.add_child(sel_refs["sex_age"])
+	sel_refs["mood_icon"] = _hud_icon(row2, "res://assets_local/icons/mood_happy.png", 24)
+	_hud_icon(row2, "res://assets_local/icons/task_bubble_food_meat.png", 20)
+	sel_refs["hunger_bar"] = _bar(row2, 74, Color(0.90,0.55,0.15))
+	var zl := _chunky(Label.new(), 19, Color(0.25,0.45,0.95))
+	zl.text = "Z"
+	row2.add_child(zl)
+	sel_refs["tired_bar"] = _bar(row2, 74, Color(0.30,0.55,0.95))
+	var row3 := HBoxContainer.new()
+	row3.add_theme_constant_override("separation", 5)
+	sv.add_child(row3)
+	sel_refs["row3"] = row3
+	var skill_icons := {"melee":"fight","throwing":"train","labour":"build",
+		"armourer":"craft","cook":"cook","dj":"disco","shaman":"spell",
+		"guard":"guard","scout":"scout"}
+	sel_refs["skills"] = {}
+	for sk in SKILL_NAMES:
 		var tr := TextureRect.new()
-		tr.texture = _load_tex("res://assets_local/icons/%s.png" % it[1])
-		tr.custom_minimum_size = Vector2(22,22)
+		tr.texture = icon_tex.get(skill_icons.get(sk,""), null)
+		tr.custom_minimum_size = Vector2(19,19)
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		hud_row.add_child(tr)
-		var val := Label.new()
-		val.add_theme_font_size_override("font_size", 18)
-		val.add_theme_color_override("font_color", Color(0.25,0.16,0.08))
-		hud_row.add_child(val)
-		hud_values[it[0]] = val
-	hud_label = Label.new()
-	hud_label.add_theme_font_size_override("font_size", 18)
-	hud_label.add_theme_color_override("font_color", Color(0.25,0.16,0.08))
-	hud_row.add_child(hud_label)
-	# Selected-villager info, parchment, only when there is something to say.
-	info_label = Label.new()
-	info_label.position = Vector2(12, 48)
-	info_label.add_theme_font_size_override("font_size", 15)
-	info_label.add_theme_color_override("font_color", Color(0.25,0.16,0.08))
-	info_label.add_theme_stylebox_override("normal", _parchment(Color(0.87,0.74,0.50,0.88)))
+		tr.tooltip_text = sk
+		row3.add_child(tr)
+		var num := _chunky(Label.new(), 17)
+		row3.add_child(num)
+		sel_refs["skills"][sk] = num
+	sel_refs["sub"] = _chunky(Label.new(), 15, Color(0.40,0.26,0.12))
+	sv.add_child(sel_refs["sub"])
+	# Build/spell mode line only (no text info box in original).
+	info_label = _chunky(Label.new(), 17, Color(0.95,0.35,0.15))
+	info_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	info_label.position = Vector2(-220, 50)
+	info_label.size = Vector2(440, 26)
+	info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	info_label.add_theme_stylebox_override("normal", _parchment(Color(0.90,0.78,0.54,0.92)))
 	info_label.visible = false
 	ui_layer.add_child(info_label)
-	# Message line, original style: parchment strip above the action bar.
-	msg_label = Label.new()
-	msg_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	msg_label.position = Vector2(-320,-92)
-	msg_label.size = Vector2(640,30)
-	msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	msg_label.add_theme_font_size_override("font_size", 17)
-	msg_label.add_theme_color_override("font_color", Color(0.35,0.12,0.05))
-	msg_label.add_theme_stylebox_override("normal", _parchment(Color(0.90,0.78,0.54,0.92)))
-	msg_label.visible = false
-	ui_layer.add_child(msg_label)
-	# Minimap in a parchment frame, above the action bar.
+	# ---- Minimap: small parchment-framed corner (Zisan click kept).
 	var mm_frame := PanelContainer.new()
 	mm_frame.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	mm_frame.position = Vector2(-196,-244)
-	mm_frame.size = Vector2(184,184)
+	mm_frame.position = Vector2(-148,-240)
+	mm_frame.size = Vector2(138,138)
 	mm_frame.add_theme_stylebox_override("panel", _parchment())
 	ui_layer.add_child(mm_frame)
 	minimap = TextureRect.new()
-	minimap.custom_minimum_size = Vector2(172,172)
+	minimap.custom_minimum_size = Vector2(126,126)
 	minimap.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	minimap.stretch_mode = TextureRect.STRETCH_SCALE
 	minimap.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	minimap.mouse_filter = Control.MOUSE_FILTER_STOP
 	minimap.gui_input.connect(_on_minimap_input)
 	mm_frame.add_child(minimap)
-	# Bottom action bar (visible, parchment).
+	# ---- Bottom parchment strip (original): message/dialogue line in
+	# chunky font + faint key hints, then parchment ICON bar (plan
+	# actions/build kept, icons not text buttons; hover shows name).
 	var bar_panel := PanelContainer.new()
 	bar_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bar_panel.offset_top = -52
+	bar_panel.offset_top = -96
 	bar_panel.offset_bottom = 0
 	bar_panel.add_theme_stylebox_override("panel", _parchment())
 	ui_layer.add_child(bar_panel)
+	var bv2 := VBoxContainer.new()
+	bv2.add_theme_constant_override("separation", 2)
+	bar_panel.add_child(bv2)
+	var msg_row := HBoxContainer.new()
+	bv2.add_child(msg_row)
+	msg_label = _chunky(Label.new(), 20, Color(0.55,0.25,0.08))
+	msg_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	msg_label.size_flags_stretch_ratio = 3.0
+	msg_label.custom_minimum_size = Vector2(0,0)
+	msg_label.clip_text = true
+	msg_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	msg_row.add_child(msg_label)
+	hint_label = Label.new()
+	hint_label.text = "7   9   3~   WASD scroll · wheel zoom · right-click order"
+	hint_label.add_theme_font_size_override("font_size", 14)
+	hint_label.add_theme_color_override("font_color", Color(0.55,0.42,0.24,0.75))
+	msg_row.add_child(hint_label)
 	var bar := HBoxContainer.new()
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	bar.add_theme_constant_override("separation", 4)
-	bar_panel.add_child(bar)
-	_btn(bar, "Build", func(): build_panel.visible = not build_panel.visible)
-	_btn(bar, "Food", func(): _action_order("food"))
-	_btn(bar, "Wood", func(): _action_order("wood"))
-	_btn(bar, "Stone", func(): _action_order("stone"))
-	_btn(bar, "Rice", func(): _action_order("rice"))
-	_btn(bar, "Hunt", func(): _action_order("hunt"))
-	_btn(bar, "Train", func(): _action_order("train"))
-	_btn(bar, "Scout", func(): _action_order("scout"))
-	_btn(bar, "Guard", func(): _action_order("guard"))
-	_btn(bar, "Marry", func(): _action_order("marry"))
-	_btn(bar, "Pray", func(): _action_order("pray"))
-	_btn(bar, "Shop", func(): _action_order("shop"))
-	_btn(bar, "Disco", func(): _action_order("disco"))
-	_btn(bar, "Bath", func(): _action_order("bath"))
-	_btn(bar, "Call Arms", func(): _call_to_arms())
-	_btn(bar, "Form Up", func(): _form_up())
-	_btn(bar, "Villagers", func(): _villagers_info())
-	_btn(bar, "Spell", func(): _cycle_spell())
-	_btn(bar, "Pause", func(): _toggle_pause_menu())
-	for c in bar.get_children():
-		if c is Button:
-			_style_btn(c)
-			var key: String = c.text.to_lower()
-			if icon_tex.has(key):
-				c.icon = icon_tex[key]; c.expand_icon = true
-			elif key=="build" and icon_tex.has("build"):
-				c.icon = icon_tex["build"]; c.expand_icon = true
-	# Build panel
+	bv2.add_child(bar)
+	var actions: Array = [
+		["Build","build", func(): build_panel.visible = not build_panel.visible],
+		["Food","food", func(): _action_order("food")],
+		["Wood","wood", func(): _action_order("wood")],
+		["Stone","stone", func(): _action_order("stone")],
+		["Rice","rice", func(): _action_order("rice")],
+		["Hunt","hunt", func(): _action_order("hunt")],
+		["Train","train", func(): _action_order("train")],
+		["Scout","scout", func(): _action_order("scout")],
+		["Guard","guard", func(): _action_order("guard")],
+		["Marry","marry", func(): _action_order("marry")],
+		["Pray","pray", func(): _action_order("pray")],
+		["Shop","shop", func(): _action_order("shop")],
+		["Disco","disco", func(): _action_order("disco")],
+		["Bath","bath", func(): _action_order("bath")],
+		["Call Arms","fight", func(): _call_to_arms()],
+		["Form Up","train", func(): _form_up()],
+		["Villagers","scout", func(): _villagers_info()],
+		["Spell","spell", func(): _cycle_spell()],
+		["Pause","", func(): _toggle_pause_menu()],
+	]
+	for a in actions:
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(46,46)
+		b.tooltip_text = a[0]
+		_style_btn(b)
+		if icon_tex.has(a[1]):
+			b.icon = icon_tex[a[1]]
+			b.expand_icon = true
+			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		else:
+			b.text = "||"  # original green pause mark, bottom strip
+			b.add_theme_color_override("font_color", Color(0.15,0.65,0.20))
+			b.add_theme_font_size_override("font_size", 22)
+		b.pressed.connect(a[2])
+		var aname: String = a[0]
+		b.mouse_entered.connect(func(): hint_label.text = aname)
+		bar.add_child(b)
+	# Build panel (plan menu kept, parchment, above bottom strip).
 	build_panel = PanelContainer.new()
-	build_panel.position = Vector2(12, 150)
+	build_panel.position = Vector2(12, 170)
 	build_panel.visible = false
 	build_panel.add_theme_stylebox_override("panel", _parchment())
 	ui_layer.add_child(build_panel)
 	var bv := VBoxContainer.new()
 	build_panel.add_child(bv)
-	var bl := Label.new()
+	var bl := _chunky(Label.new(), 18, Color(0.45,0.28,0.12))
 	bl.text = "Build (click, then click land)"
-	bl.add_theme_color_override("font_color", Color(0.25,0.16,0.08))
 	bv.add_child(bl)
 	var bgrid := GridContainer.new()
 	bgrid.columns = 2
 	bv.add_child(bgrid)
 	for bname in BUILD_ORDER:
 		var d: Dictionary = BUILDINGS[bname]
-		var bb := _btn(bgrid, "%s\n%dw %ds %db" % [d["label"], d["cost"][0], d["cost"][1], d["cost"][2]],
+		var bb := _btn(bgrid, "%s
+%dw %ds %db" % [d["label"], d["cost"][0], d["cost"][1], d["cost"][2]],
 			func(): build_mode = bname; _say("Place: " + d["label"]))
 		var btex: Texture2D = building_tex.get(bname+"1")
 		if bname=="hut" and new_tex.has("long_hut"): btex = new_tex["long_hut"]
@@ -638,7 +781,7 @@ func _build_ui() -> void:
 			bb.custom_minimum_size = Vector2(190,52)
 	var bridge_btn := _btn(bv, "Bridge (5 wood, armoury worker)", func(): build_mode = "bridge"; _say("Click water for bridge"))
 	if new_tex.has("bridge"): bridge_btn.icon = new_tex["bridge"]; bridge_btn.expand_icon = true
-	var net_btn := _btn(bv, "Net trap (10w, armoury L1, worker places)", func(): build_mode = "trap_net"; _say("Click land for net trap"))
+	_btn(bv, "Net trap (10w, armoury L1, worker places)", func(): build_mode = "trap_net"; _say("Click land for net trap"))
 	_btn(bv, "Spring trap (10w 5s, armoury L2, worker places)", func(): build_mode = "trap_spring"; _say("Click land for spring trap"))
 	var trap_btn := _btn(bv, "Pit trap (5w 10s, armoury L3, worker places)", func(): build_mode = "trap_pit"; _say("Click jungle path for pit trap"))
 	if new_tex.has("trap_pit"): trap_btn.icon = new_tex["trap_pit"]; trap_btn.expand_icon = true
@@ -664,12 +807,16 @@ func _build_ui() -> void:
 func _menu_box(title: String) -> VBoxContainer:
 	for c in menu_panel.get_children():
 		c.queue_free()
+	menu_panel.set_anchors_preset(Control.PRESET_CENTER)
+	menu_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	menu_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	menu_panel.offset_left=0; menu_panel.offset_right=0
+	menu_panel.offset_top=0; menu_panel.offset_bottom=0
 	menu_panel.visible = true
 	var v := VBoxContainer.new()
 	menu_panel.add_child(v)
-	var l := Label.new()
+	var l := _chunky(Label.new(), 30, Color(0.45,0.28,0.12))
 	l.text = title
-	l.add_theme_font_size_override("font_size", 30)
 	v.add_child(l)
 	return v
 
@@ -862,16 +1009,27 @@ func start_level(idx: int) -> void:
 func _show_story_page() -> void:
 	paused = true
 	var lv: Dictionary = LEVELS[level_idx]
-	var v := _menu_box(str(lv["name"]) + " — " + str(lv["kind"]))
-	_menu_art(v, "background_pi8", 360.0)
+	var line: String = str(story_pages[story_page])
+	var speaker := "CHIEF"
+	if "Jafar" in line: speaker = "JAFAR"
+	elif line.begins_with("Chief") or "Chief!" in line: speaker = "TRIBESMAN"
+	elif story_page == 0: speaker = "ELDER"
+	var v := _menu_box(speaker)
+	# Speech box sits at the top, like original dialogue (not centre).
+	menu_panel.anchor_left=0.5; menu_panel.anchor_right=0.5
+	menu_panel.anchor_top=0.0; menu_panel.anchor_bottom=0.0
+	menu_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	menu_panel.grow_vertical = Control.GROW_DIRECTION_END
+	menu_panel.offset_left=-380; menu_panel.offset_right=380
+	menu_panel.offset_top=54; menu_panel.offset_bottom=54
 	var l := Label.new()
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(560,0)
-	l.add_theme_font_size_override("font_size", 19)
-	l.text = str(story_pages[story_page])
+	l.custom_minimum_size = Vector2(720,0)
+	_chunky(l, 21, Color(0.40,0.24,0.10))
+	l.text = line
 	v.add_child(l)
 	var pg := Label.new()
-	pg.text = "Story %d / %d" % [story_page+1, story_pages.size()]
+	pg.text = "%s — %s   (%d / %d)" % [lv["name"], lv["kind"], story_page+1, story_pages.size()]
 	v.add_child(pg)
 	if story_page+1 < story_pages.size():
 		_btn(v, "Next", func(): story_page+=1; _show_story_page())
@@ -3336,6 +3494,9 @@ func _update_projectiles(dt: float) -> void:
 		if f>=1.0:
 			projectiles.erase(pr)
 			_projectile_impact(pr)
+	for hf in hit_flashes.duplicate():
+		hf["t"] = float(hf["t"]) + dt
+		if float(hf["t"])>0.30: hit_flashes.erase(hf)
 	for dn in damage_numbers.duplicate():
 		dn["t"] = float(dn["t"]) + dt
 		dn["pos"] = dn["pos"] + Vector2(0,-22*dt)
@@ -3364,6 +3525,7 @@ func _resolve_damage(attacker: Dictionary, target: Dictionary, raw: float, is_bu
 func _apply_hit(attacker: Dictionary, target: Dictionary, dmg: float, is_animal: bool) -> void:
 	if dmg<=0.0: return
 	target["hp"] = float(target["hp"]) - dmg
+	_add_hit_flash(target["pos"])
 	_add_damage_number(target["pos"], dmg)
 	if target["hp"]<=0:
 		if is_animal: _kill_animal(target, attacker)
@@ -3393,7 +3555,7 @@ func _projectile_impact(pr: Dictionary) -> void:
 			var rawb := float(_skill(attacker,"throwing")/3 + int(WEAPON_BONUS.get(pr["weapon"],0)))
 			var dmgb := _resolve_damage(attacker,b,rawb,true,attacker["pos"].distance_to(land))
 			if dmgb>0:
-				b["hp"]-=dmgb; _add_damage_number(b["pos"],dmgb)
+				b["hp"]-=dmgb; _add_hit_flash(b["pos"]); _add_damage_number(b["pos"],dmgb)
 				if b["hp"]<=0: _destroy_building(b,attacker)
 		return
 	# (throwing/3 + rec102[weapon]) x (rand(11-defence)+defence)/10
@@ -3427,6 +3589,7 @@ func _combat(v: Dictionary, dt: float) -> void:
 		if dist>30.0:
 			v["state"]="go"; return
 		v["cooldown"]=1.1
+		v["thrust_t"]=0.28; v["thrust_dir"]=(tgt["pos"]-v["pos"]).normalized()
 		# Melee/other path: rec124[melee] + rec102[weapon].
 		var raw := float(REC124[clampi(_skill(v,"melee"),0,9)] + int(WEAPON_BONUS.get(v["weapon"],0)))
 		var dmg := _resolve_damage(v,tgt,raw,false,dist)
@@ -3442,7 +3605,7 @@ func _combat(v: Dictionary, dt: float) -> void:
 		var rawb := float(REC124[clampi(_skill(v,"melee"),0,9)] + int(WEAPON_BONUS.get(v["weapon"],0)))
 		var dmgb := _resolve_damage(v,b,rawb,true,distb)
 		if dmgb>0:
-			b["hp"]-=dmgb; _add_damage_number(b["pos"],dmgb)
+			b["hp"]-=dmgb; _add_hit_flash(b["pos"]); _add_damage_number(b["pos"],dmgb)
 			if b["hp"]<=0: _destroy_building(b,v)
 
 func _destroy_building(b: Dictionary, attacker: Dictionary) -> void:
@@ -4520,51 +4683,85 @@ func _select_box(a: Vector2, b: Vector2) -> void:
 func _refresh_hud() -> void:
 	if hud_label == null: return
 	if not in_game:
-		hud_label.text = "  Prehistoric Tribes"
+		hud_label.text = "Prehistoric Tribes"
 		for k in hud_values.keys(): hud_values[k].text = ""
 		info_label.visible = false
-		msg_label.visible = false
+		msg_label.text = ""
+		if sel_panel: sel_panel.visible = false
 		return
 	var s: Dictionary = stocks[0]
+	# Original order: population x/y, berry food, wood, stone, bones.
+	hud_values["people"].text = "%d/%d" % [_count_tribe(0), _housing_cap(0)]
 	hud_values["food"].text = str(int(s["food"]))
-	hud_values["cooked"].text = str(int(s["cooked"]))
 	hud_values["wood"].text = str(int(s["wood"]))
 	hud_values["stone"].text = str(int(s["stone"]))
 	hud_values["bones"].text = str(int(s["bones"]))
+	hud_values["cooked"].text = str(int(s["cooked"]))
 	hud_values["rice"].text = str(int(s["rice"]))
-	hud_values["people"].text = str(_count_tribe(0))
 	var year := int(level_elapsed/60.0)+1
-	hud_label.text = "  Year %d %s %s  x%.0f%s" % [year,_season(),
-		"Night" if _is_night() else "Day",game_speed,"  PAUSED" if paused else ""]
-	msg_label.visible = message!="" and sim_time<message_until
-	if msg_label.visible: msg_label.text = message
-	var lines: Array = []
+	hud_label.text = "Year %d %s %s x%.0f%s" % [year,_season(),
+		"Night" if _is_night() else "Day",game_speed," PAUSED" if paused else ""]
+	# Bottom parchment strip always carries message/objective.
+	msg_label.text = message if (message!="" and sim_time<message_until) else objective_text
+	# Selected panel (frame_159 layout).
 	var sel := _selected_villagers()
+	var b := _selected_building_dict()
+	sel_panel.visible = sel.size()>0 or not b.is_empty()
 	if sel.size()==1:
 		var v: Dictionary = sel[0]
-		lines.append("Skills melee %d throw %d labour %d armour %d cook %d dj %d shaman %d guard %d scout %d" % [
-			_skill(v,"melee"),_skill(v,"throwing"),_skill(v,"labour"),_skill(v,"armourer"),
-			_skill(v,"cook"),_skill(v,"dj"),_skill(v,"shaman"),_skill(v,"guard"),_skill(v,"scout")])
-		lines.append("%s, %d, %s, %s skin, %s, task %s, mood %d hunger %d tired %d HP %d %s %s" % [
-			v["name"],int(v["age"]),v["gender"],v["skin"],v["role"],v["task"],
-			int(v["mood"]),int(v["hunger"]),int(v["tired"]),int(v["hp"]),
-			v["weapon"],v["disease"]])
+		sel_refs["row2"].visible = true
+		sel_refs["row3"].visible = true
+		var kind: String = "child" if v["age"]<12 else "elder" if v["age"]>=55 else \
+			"female" if v["gender"]=="F" else "male"
+		var frames: Array = villager_frames.get(kind, [])
+		if frames.size()==8 and frames[2][0]:
+			var at := AtlasTexture.new()
+			at.atlas = frames[2][0]
+			at.region = Rect2(14,10,22,34)  # head/body crop = portrait
+			sel_refs["portrait"].texture = at
+		sel_refs["name"].text = str(v["name"]).to_upper()
+		sel_refs["hp_label"].text = "♥ %d" % int(v["hp"])
+		sel_refs["hp_bar"].value = 100.0*float(v["hp"])/maxf(float(v["max_hp"]),1.0)
+		sel_refs["sex_icon"].texture = _load_tex("res://assets_local/icons/gender_%s.png" %
+			("female" if v["gender"]=="F" else "male"))
+		sel_refs["sex_age"].text = str(int(v["age"]))
+		var mood: float = float(v["mood"])
+		var mood_name := "mood_very_happy" if mood>=80 else "mood_happy" if mood>=55 else \
+			"mood_neutral" if mood>=35 else "mood_sad_orange" if mood>=15 else "mood_angry_red"
+		sel_refs["mood_icon"].texture = _load_tex("res://assets_local/icons/%s.png" % mood_name)
+		sel_refs["hunger_bar"].value = clampf(float(v["hunger"]),0,100)
+		sel_refs["tired_bar"].value = clampf(float(v["tired"]),0,100)
+		for sk in SKILL_NAMES:
+			sel_refs["skills"][sk].text = str(_skill(v,sk))
+		sel_refs["sub"].text = "%s · %s%s%s" % [v["role"], v["task"],
+			(" · "+str(v["weapon"])) if str(v["weapon"])!="" else "",
+			(" · "+str(v["disease"])) if str(v["disease"])!="" else ""]
 	elif sel.size()>1:
-		lines.append("Selected %d villagers — right-click to order" % sel.size())
-	var b := _selected_building_dict()
-	if not b.is_empty():
-		lines.append("%s L%d HP %d/%d %s%s" % [BUILDINGS[b["type"]]["label"],b["level"],
-			int(b["hp"]),int(b["max_hp"]),
-			(" upgrading %d%%" % int(float(b.get("upgrade_progress",0.0))*100.0)) if b.get("upgrading",false) else "",
-			("recipe "+RECIPES[b["recipe"]]) if b["type"]=="kitchen" else
-			("craft "+str(b["craft"])) if b["type"]=="armoury" else ""])
-	if build_mode!="":
-		lines.append("Placing: "+build_mode+" (right-click cancel)")
-	if spell_mode!="":
-		lines.append("Spell: "+spell_mode+" — right-click target")
-	info_label.visible = not lines.is_empty()
-	info_label.text = "
-".join(lines)
+		sel_refs["row2"].visible = false
+		sel_refs["row3"].visible = false
+		sel_refs["portrait"].texture = _load_tex("res://assets_local/icons/gender_male.png")
+		sel_refs["name"].text = "%d VILLAGERS" % sel.size()
+		sel_refs["hp_label"].text = ""
+		sel_refs["hp_bar"].value = 100
+		sel_refs["sub"].text = "Right-click land / tree / animal to order"
+	elif not b.is_empty():
+		sel_refs["row2"].visible = false
+		sel_refs["row3"].visible = false
+		sel_refs["portrait"].texture = building_tex.get(b["type"]+str(b["level"]), null)
+		sel_refs["name"].text = str(BUILDINGS[b["type"]]["label"]).to_upper()
+		sel_refs["hp_label"].text = "♥ %d/%d" % [int(b["hp"]), int(b["max_hp"])]
+		sel_refs["hp_bar"].value = 100.0*float(b["hp"])/maxf(float(b["max_hp"]),1.0)
+		sel_refs["sub"].text = "Level %d · workers %d%s%s%s" % [int(b["level"]),
+			_building_occupants(b),
+			(" · upgrading %d%%" % int(float(b.get("upgrade_progress",0.0))*100.0)) if b.get("upgrading",false) else "",
+			(" · recipe "+RECIPES[b["recipe"]]) if b["type"]=="kitchen" else
+			(" · craft "+str(b["craft"])) if b["type"]=="armoury" else "",
+			" · NEEDS WORKER !" if _needs_worker(b) else ""]
+	var mode_line := ""
+	if build_mode!="": mode_line = "Placing: "+build_mode+" (right-click cancel)"
+	if spell_mode!="": mode_line = "Spell: "+spell_mode+" — right-click target"
+	info_label.visible = mode_line != ""
+	info_label.text = mode_line
 
 func _on_minimap_input(event: InputEvent) -> void:
 	# Zisan 29 Dec: click/drag on minimap takes camera to that part.
@@ -4594,11 +4791,11 @@ func _refresh_minimap() -> void:
 		for x in map_w:
 			var i:=y*map_w+x
 			var id: int=tile_id[i]
-			var col := Color(0.45,0.62,0.30)              # grass
-			if explored[i]==0: col=Color(0.10,0.14,0.20)  # fog, dark blue not black
-			elif _is_water(x,y): col=Color(0.20,0.45,0.75)
-			elif id>=180 and id<=231: col=Color(0.16,0.40,0.18)
-			elif _terrain_cat(id)==1: col=Color(0.80,0.70,0.46)
+			var col := Color(0.35,0.72,0.22)              # bright grass
+			if explored[i]==0: col=Color.BLACK           # unexplored pure black
+			elif _is_water(x,y): col=Color(0.10,0.40,0.95)
+			elif id>=180 and id<=231: col=Color(0.12,0.45,0.16)
+			elif _terrain_cat(id)==1: col=Color(0.82,0.55,0.18)
 			elif id>=41 and id<=127: col=Color(0.55,0.52,0.48)
 			img.set_pixel(x,y,col)
 	for b in buildings:
@@ -4635,17 +4832,42 @@ func _showcase() -> void:
 	var kinds := ["cow","buffalo","goat","goat"]
 	for i in kinds.size():
 		_add_animal(kinds[i],camera.position+Vector2(-90+i*40,86),0)
-	var sel: Array=[]
+	# fix-v10 proof: ONE selected villager (top panel + green ellipse),
+	# chief hut bracketed, cloud bubbles, cargo, starburst, spear.
+	var crew: Array=[]
 	for v in villagers:
-		if v["tribe"]==0 and sel.size()<8: sel.append(v["id"])
-	selected_list=sel
+		if v["tribe"]==0 and crew.size()<8: crew.append(v)
 	var tasks:=["wood","food","rice","cook","marry","pray","herd","train"]
-	var sv:=_selected_villagers()
-	for i in sv.size():
-		sv[i]["pos"]=camera.position+Vector2((i%4-1.5)*42,(i/4)*44-10)
-		_set_task(sv[i],tasks[i],sv[i]["pos"]+Vector2(30,10))
-		sv[i]["state"]="work"
-	_say("outside — Peaceful Village")
+	for i in crew.size():
+		crew[i]["pos"]=camera.position+Vector2((i%4-1.5)*46,(i/4)*48-4)
+		_set_task(crew[i],tasks[i],crew[i]["pos"]+Vector2(30,10))
+		crew[i]["state"]="work"
+	if crew.size()>0:
+		selected_list=[crew[0]["id"]]
+		crew[0]["cargo"]="wood"; crew[0]["cargo_n"]=3
+		crew[0]["weapon"]="spear"
+	if crew.size()>1:
+		crew[1]["thrust_t"]=2.5; crew[1]["thrust_dir"]=Vector2.RIGHT
+		crew[1]["weapon"]="spear"
+	var chief_i := _find_building(0,"chief_hut")
+	if chief_i>=0:
+		selected_building = buildings[chief_i]["id"]
+		buildings[chief_i]["hp"] = buildings[chief_i]["max_hp"]*0.72
+	_add_hit_flash(camera.position+Vector2(70,30))
+	hit_flashes[hit_flashes.size()-1]["t"] = -1.75  # visible at shot time
+	_add_damage_number(camera.position+Vector2(70,20), 7)
+	damage_numbers[damage_numbers.size()-1]["t"] = -1.0
+	projectiles.append({"pos":camera.position+Vector2(-70,-30),
+		"from":camera.position+Vector2(-130,-10),"to":camera.position+Vector2(60,20),
+		"t":-1.55,"flight":0.7,"attacker":crew[0]["id"] if crew.size()>0 else -1,
+		"weapon":"spear","tribe":0,"gravity":30,"target_id":-1,"target_kind":"villager"})
+	timers["fog"] = 99999.0  # keep the fog proof strip for the shot
+	# Fog proof: unexplored black with scallop edge at right (frame_1449).
+	for yy in map_h:
+		for xx in range(ct.x+8, map_w):
+			explored[yy*map_w+xx]=0
+	_say("HURDY HAS DIED")
+	_refresh_minimap()
 	_refresh_hud()
 
 # ---------------------------------------------------------------- drawing
@@ -4664,13 +4886,66 @@ func _draw() -> void:
 			var i:=y*map_w+x
 			var pos:=Vector2(x*TILE_W,y*TILE_H)
 			if explored[i]==0:
-				draw_rect(Rect2(pos,Vector2(TILE_W,TILE_H)),Color(0.07,0.11,0.18))
+				# Unexplored = pure black (original), scalloped edge below.
+				draw_rect(Rect2(pos-Vector2(1,1),Vector2(TILE_W+2,TILE_H+2)),Color.BLACK)
 				continue
 			var id: int=tile_id[i]
-			if tile_tex.has(id):
-				draw_texture(tile_tex[id],pos-TILE_ANCHOR)
+			var cat := _terrain_cat(id)
+			if cat==1 and id<=134:
+				# Organic orange-brown dirt: grass base + wobbled blob
+				# (flat tan rectangles were the playtest complaint).
+				if tile_tex.has(_variant(0,x,y)):
+					draw_texture(tile_tex[_variant(0,x,y)],pos-TILE_ANCHOR,Color(1.05,1.12,0.90))
+				var c := pos+Vector2(TILE_W,TILE_H)*0.5
+				var dn := 0
+				for o2 in [Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]:
+					var qx: int=x+o2.x; var qy: int=y+o2.y
+					if qx>=0 and qy>=0 and qx<map_w and qy<map_h and _terrain_cat(tile_id[qy*map_w+qx])==1:
+						dn += 1
+				var dscale := 0.52 + 0.12*float(dn)
+				var pts := PackedVector2Array()
+				for k in 10:
+					var ang := TAU*float(k)/10.0
+					var wob := 0.82 + float(_hash2(x*3+k,y*5-k,77)%40)/100.0
+					pts.append(c+Vector2(cos(ang)*15.5*dscale*wob, sin(ang)*11.0*dscale*wob))
+				draw_colored_polygon(pts, Color(0.74,0.47,0.13))
+				var pts2 := PackedVector2Array()
+				for k in 8:
+					var ang2 := TAU*float(k)/8.0
+					var wob2 := 0.75 + float(_hash2(x-k,y+k,78)%40)/100.0
+					pts2.append(c+Vector2(cos(ang2)*10.5*dscale*wob2, sin(ang2)*7.5*dscale*wob2))
+				draw_colored_polygon(pts2, Color(0.80,0.53,0.17))
+				if _hash2(x,y,79)%5==0:
+					draw_circle(c+Vector2(_hash2(x,y,80)%13-6,_hash2(x,y,81)%7-3),1.4,Color(0.62,0.40,0.14))
+			elif tile_tex.has(id):
+				# Bright saturated grass / bright blue water (frames).
+				var mod := Color.WHITE
+				if cat==0: mod = Color(1.05,1.14,0.88)
+				elif cat==2: mod = Color(0.80,1.00,1.35)
+				draw_texture(tile_tex[id],pos-TILE_ANCHOR,mod)
+				var h := _hash2(x,y,91)
+				if cat==0 and h%23==0:
+					# Flower sparkle.
+					var fc := pos+Vector2(4+h%14, 4+(h/7)%9)
+					draw_circle(fc,1.5,Color(1,0.95,0.55))
+					draw_circle(fc+Vector2(3,2),1.1,Color(1,1,1))
+				elif cat==2 and h%17==0:
+					var wc := pos+Vector2(3+h%13, 5+(h/5)%8)
+					draw_line(wc,wc+Vector2(5,0),Color(0.85,0.95,1,0.9),1.2)
 			else:
-				draw_rect(Rect2(pos,Vector2(TILE_W,TILE_H)),Color(0.36,0.55,0.25))
+				draw_rect(Rect2(pos,Vector2(TILE_W,TILE_H)),Color(0.36,0.62,0.22))
+			# Fog edge: black scallop blobs + dither into explored land.
+			for o in [Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]:
+				var nx: int=x+o.x; var ny: int=y+o.y
+				if nx<0 or ny<0 or nx>=map_w or ny>=map_h: continue
+				if explored[ny*map_w+nx]==0:
+					var ec := pos+Vector2(TILE_W,TILE_H)*0.5+Vector2(o.x*TILE_W*0.5,o.y*TILE_H*0.5)
+					draw_circle(ec, 8.5+float(_hash2(x+o.x,y+o.y,93)%5), Color.BLACK)
+					draw_circle(ec-Vector2(o.x*7,o.y*6), 4.5, Color.BLACK)
+					for di in 4:
+						var dp := ec-Vector2(o.x*(11+di*3),o.y*(9+di*3)) + \
+							Vector2(float(_hash2(x+di,y,94)%7-3), float(_hash2(x,y+di,95)%7-3))
+						draw_rect(Rect2(dp,Vector2(2,2)),Color.BLACK)
 			if bridges.has("%d,%d"%[x,y]):
 				if new_tex.has("bridge"):
 					draw_texture(new_tex["bridge"],pos)
@@ -4717,6 +4992,19 @@ func _draw() -> void:
 		if b["hp"]<=0 or not _visible(b["pos"],origin,vp): continue
 		var d: Dictionary=BUILDINGS[b["type"]]
 		var rect:=Rect2(b["tile"].x*TILE_W,b["tile"].y*TILE_H,d["w"]*TILE_W,d["h"]*TILE_H)
+		# Sand courtyard + stone ring under the building (frame_630).
+		var centre := rect.position+rect.size*0.5
+		var sand := PackedVector2Array()
+		for k in 18:
+			var ang := TAU*float(k)/18.0
+			sand.append(centre+Vector2(cos(ang)*(rect.size.x*0.55), sin(ang)*(rect.size.y*0.58+4)))
+		draw_colored_polygon(sand, Color(0.85,0.58,0.20,0.55))
+		if b["type"]!="tower":
+			for k in 16:
+				var ang2 := TAU*float(k)/16.0
+				var sp := centre+Vector2(cos(ang2)*(rect.size.x*0.55), sin(ang2)*(rect.size.y*0.58+4))
+				draw_circle(sp,2.7,Color(0.62,0.62,0.60))
+				draw_arc(sp,2.7,0,TAU,10,Color(0.38,0.38,0.36),0.9)
 		var tex = building_tex.get(b["type"]+str(b["level"]))
 		if b["type"]=="hut" and new_tex.has("long_hut"): tex=new_tex["long_hut"]
 		if tex:
@@ -4736,6 +5024,40 @@ func _draw() -> void:
 			draw_circle(rect.position+Vector2(6,4),4,Color.RED)
 		elif b["tribe"]==2:
 			draw_circle(rect.position+Vector2(6,4),4,Color.BLUE)
+		# Campfire + torch posts in the courtyard (original props).
+		if b["built"] and b["type"] in ["chief_hut","hut","kitchen","disco","low_chief"]:
+			var fp := centre+Vector2(0,rect.size.y*0.42)
+			draw_circle(fp,4.5,Color(0.45,0.42,0.40))
+			var fl := 3.5+sin(sim_time*11.0+float(b["id"]))*1.2
+			draw_circle(fp+Vector2(0,-3),fl,Color(1,0.55,0.12))
+			draw_circle(fp+Vector2(0,-5),fl*0.55,Color(1,0.85,0.30))
+			for sx in [-1,1]:
+				var tp := centre+Vector2(sx*rect.size.x*0.55, rect.size.y*0.30)
+				draw_line(tp,tp+Vector2(0,-13),Color(0.40,0.27,0.13),2.0)
+				draw_circle(tp+Vector2(0,-15),3.0+sin(sim_time*13.0+sx)*0.7,Color(1,0.65,0.18))
+		# Health bar above building (selected or damaged, frame_630).
+		if b["id"]==selected_building or b["hp"]<b["max_hp"]:
+			var bw := rect.size.x*0.72
+			var bp := Vector2(centre.x-bw*0.5, rect.position.y-11)
+			draw_rect(Rect2(bp,Vector2(bw,5)),Color(0.08,0.08,0.08))
+			var frac := clampf(float(b["hp"])/maxf(float(b["max_hp"]),1.0),0,1)
+			draw_rect(Rect2(bp+Vector2(1,1),Vector2((bw-2)*frac,3)),
+				Color(0.25,0.85,0.30) if frac>0.5 else Color(0.95,0.75,0.20) if frac>0.25 else Color(0.90,0.25,0.18))
+		# Blue corner brackets on the selected building (frame_630).
+		if b["id"]==selected_building:
+			var r := rect.grow(7)
+			var L := 13.0
+			for corner in [r.position, r.position+Vector2(r.size.x,0),
+					r.position+Vector2(0,r.size.y), r.position+r.size]:
+				var dx := L if corner.x<r.position.x+r.size.x*0.5 else -L
+				var dy := L if corner.y<r.position.y+r.size.y*0.5 else -L
+				draw_line(corner,corner+Vector2(dx,0),Color(0.25,0.65,1.0),2.6)
+				draw_line(corner,corner+Vector2(0,dy),Color(0.25,0.65,1.0),2.6)
+		# Yellow "!" — building needs a worker (frame_630).
+		if _needs_worker(b):
+			var ep := Vector2(centre.x, rect.position.y-16+sin(sim_time*4.0)*2.0)
+			draw_string_outline(ThemeDB.fallback_font,ep,"!",HORIZONTAL_ALIGNMENT_CENTER,-1,20,6,Color(0.25,0.14,0.04))
+			draw_string(ThemeDB.fallback_font,ep,"!",HORIZONTAL_ALIGNMENT_CENTER,-1,20,Color(1,0.85,0.20))
 	# Animals.
 	for a in animals:
 		if not a["alive"] or not _visible(a["pos"],origin,vp): continue
@@ -4768,10 +5090,13 @@ func _draw() -> void:
 		var task: String=v["task"]
 		# Courtyard workers stay VISIBLE inside the building yard
 		# (original video), task icon above head as usual.
+		# Ground shadow + green selection ellipse (frame_159).
+		draw_set_transform(p+Vector2(0,1),0,Vector2(1,0.42))
+		draw_circle(Vector2.ZERO,7,Color(0,0,0,0.22))
 		if v["id"] in selected_list:
-			draw_set_transform(p,0,Vector2(1,0.45))
-			draw_arc(Vector2.ZERO,9,0,TAU,24,Color(0.4,1,0.3),1.2)
-			draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+			draw_circle(Vector2.ZERO,10,Color(0.35,1,0.30,0.28))
+			draw_arc(Vector2.ZERO,10,0,TAU,28,Color(0.35,1,0.30),1.6)
+		draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
 		var kind: String = "child" if v["age"]<12 else "elder" if v["age"]>=55 else \
 			"female" if v["gender"]=="F" else "male"
 		var frames: Array=villager_frames.get(kind,[])
@@ -4791,7 +5116,9 @@ func _draw() -> void:
 				elif v["disease"]=="tree": mod=Color(0.55,0.9,0.55)
 				elif v["skin"]=="black": mod=Color(0.72,0.60,0.52)
 				if v["tribe"]==1: mod=mod*Color(1,0.82,0.82)
-				draw_texture(tex,p-Vector2(25,42),mod)
+				# Small vs buildings + walk bob (original proportions).
+				var bob := -1.4 if (v["state"]=="go" and frame%2==0) else 0.0
+				draw_texture_rect(tex,Rect2(p-Vector2(21,37+bob*-1.0),Vector2(42,42)),false,mod)
 				drawn=true
 		if not drawn:
 			draw_circle(p+Vector2(0,-18),4,Color(0.85,0.62,0.42))
@@ -4800,23 +5127,26 @@ func _draw() -> void:
 			draw_circle(p+Vector2(0,-30),3,Color(1,0.85,0.2))
 		# Floating task icon above head, original position.
 		if task not in ["idle","move",""]:
-			var ip := p+Vector2(0,-36)
-			# Deposit shows what is being carried (meat/wood/...).
+			# Thought-bubble CLOUD with icon (frame_159), not a disc.
+			var ip := p+Vector2(8,-36)
 			var icon_task: String = task
 			if task=="deposit" and str(v.get("cargo","")) in icon_tex:
 				icon_task = str(v["cargo"])
+			var cloud := Color(0.88,0.96,1.0,0.95)
+			var edge := Color(0.45,0.75,0.95,0.95)
+			draw_circle(p+Vector2(3,-26),1.7,cloud)
+			draw_circle(p+Vector2(5,-30),2.4,cloud)
+			for off in [Vector2(-4.5,0.5),Vector2(4.5,0.5),Vector2(-2.5,-3.5),Vector2(2.5,-3.5),Vector2(0,2),Vector2(0,-1)]:
+				draw_circle(ip+off,4.4,edge)
+			for off in [Vector2(-4.5,0.5),Vector2(4.5,0.5),Vector2(-2.5,-3.5),Vector2(2.5,-3.5),Vector2(0,2),Vector2(0,-1)]:
+				draw_circle(ip+off,3.6,cloud)
 			if icon_tex.has(icon_task):
 				var it: Texture2D=icon_tex[icon_task]
-				var isz := Vector2(17,17) if it.get_width()<=16 else Vector2(19,21)
-				draw_circle(ip,11.5,Color(1,1,1,0.88))
-				draw_arc(ip,11.5,0,TAU,24,Color(0.35,0.25,0.12,0.8),1.2)
-				draw_texture_rect(it,Rect2(ip-isz*0.5,isz),false)
+				draw_texture_rect(it,Rect2(ip-Vector2(4.5,4.5),Vector2(9,9)),false)
 			else:
-				draw_circle(ip,5,Color(1,1,1,0.92))
-				draw_arc(ip,5,0,TAU,18,Color(0.25,0.25,0.25),1.0)
 				var glyph: String=TASK_ICON.get(task,"?")
-				draw_string(ThemeDB.fallback_font,ip+Vector2(-2,2),glyph,
-					HORIZONTAL_ALIGNMENT_LEFT,-1,7,Color(0.15,0.15,0.15))
+				draw_string(ThemeDB.fallback_font,ip+Vector2(-2,3),glyph,
+					HORIZONTAL_ALIGNMENT_LEFT,-1,9,Color(0.15,0.15,0.15))
 		if v["state"]=="work" and task in ["wood","stone","food","meat","bones","build","craft"]:
 			# Swinging tool + chips so chopping/work reads clearly.
 			var sw := sin(sim_time*9.0 + float(v["id"]))
@@ -4831,9 +5161,33 @@ func _draw() -> void:
 			v["throw_t"] = float(v["throw_t"]) - 0.016
 			var tp := p+Vector2(8,-26)
 			draw_line(tp,tp+Vector2(10,-8),Color(0.42,0.28,0.12),2.2)
+		# Carried item visible in hands.
+		if int(v.get("cargo_n",0))>0 and str(v.get("cargo",""))!="":
+			var hand2 := p+Vector2(6,-13)
+			draw_circle(hand2,4.2,Color(0.62,0.45,0.24))
+			if icon_tex.has(str(v["cargo"])):
+				draw_texture_rect(icon_tex[str(v["cargo"])],Rect2(hand2-Vector2(5,5),Vector2(10,10)),false)
+		# Weapon in hand; spear thrusts horizontally in melee.
+		if float(v.get("thrust_t",0.0))>0.0:
+			v["thrust_t"] = float(v["thrust_t"]) - 0.016
+			var td: Vector2 = v.get("thrust_dir",Vector2.RIGHT)
+			var th := p+Vector2(0,-16)
+			draw_line(th-td*6,th+td*20,Color(0.42,0.28,0.12),2.4)
+			draw_line(th+td*20,th+td*26,Color(0.88,0.88,0.82),2.8)
+		elif str(v.get("weapon",""))!="" and task in ["fight","hunt","guard","train","scout"]:
+			var wd := Vector2(1,0.12) if v["dir"] in [0,1,7] else Vector2(-1,0.12) if v["dir"] in [3,4,5] else Vector2(0.7,0.35)
+			var wh := p+Vector2(wd.x*5,-15)
+			if v["weapon"]=="bow":
+				draw_arc(wh+wd*4,8,-1.2,1.2,12,Color(0.42,0.28,0.12),1.8)
+			elif v["weapon"] in ["club","bone mace","tomahawk","stone axe","torch"]:
+				draw_line(wh,wh+wd*11+Vector2(0,-4),Color(0.42,0.28,0.12),2.6)
+				draw_circle(wh+wd*12+Vector2(0,-5),3.0,Color(0.60,0.50,0.38))
+			else:
+				draw_line(wh-wd*7,wh+wd*13,Color(0.42,0.28,0.12),2.2)
+				draw_line(wh+wd*13,wh+wd*18,Color(0.88,0.88,0.82),2.6)
 		if v["hp"]<v["max_hp"]*0.6:
-			draw_rect(Rect2(p+Vector2(-8,-36),Vector2(16,3)),Color(0.4,0,0))
-			draw_rect(Rect2(p+Vector2(-8,-36),Vector2(16*v["hp"]/v["max_hp"],3)),Color.GREEN)
+			draw_rect(Rect2(p+Vector2(-8,-30),Vector2(16,3)),Color(0.4,0,0))
+			draw_rect(Rect2(p+Vector2(-8,-30),Vector2(16*v["hp"]/v["max_hp"],3)),Color.GREEN)
 	# Projectiles in flight (parabola) + floating damage numbers.
 	for pr in projectiles:
 		var pp: Vector2 = pr["pos"]
@@ -4852,9 +5206,22 @@ func _draw() -> void:
 			var perp := Vector2(-dirv.y,dirv.x)
 			draw_line(pp-dirv*13,pp-dirv*16+perp*3,Color(0.9,0.85,0.7),1.6)
 			draw_line(pp-dirv*13,pp-dirv*16-perp*3,Color(0.9,0.85,0.7),1.6)
+	# White starburst hit flash (frame_1449 combat).
+	for hf in hit_flashes:
+		var ft: float = clampf(float(hf["t"])/0.30,0.0,1.0)
+		var r_out := 9.0+13.0*ft
+		var star := PackedVector2Array()
+		for k in 16:
+			var ang := TAU*float(k)/16.0
+			var rr := r_out if k%2==0 else r_out*0.42
+			star.append(hf["pos"]+Vector2(cos(ang)*rr,sin(ang)*rr))
+		draw_colored_polygon(star,Color(1,0.92,0.55,0.95*(1.0-ft)))
+		draw_circle(hf["pos"],r_out*0.45,Color(1,1,1,0.98*(1.0-ft)))
 	for dn in damage_numbers:
+		draw_string_outline(ThemeDB.fallback_font,dn["pos"],str(dn["text"]),
+			HORIZONTAL_ALIGNMENT_CENTER,-1,14,5,Color(0.25,0.12,0.04))
 		draw_string(ThemeDB.fallback_font,dn["pos"],str(dn["text"]),
-			HORIZONTAL_ALIGNMENT_CENTER,-1,11,Color(1,0.9,0.3))
+			HORIZONTAL_ALIGNMENT_CENTER,-1,14,Color(1,0.88,0.30))
 	# Night: dark-blue tint (never pure black on explored land) with
 	# warm light radius around buildings, torches and villagers.
 	var na := _night_amount()

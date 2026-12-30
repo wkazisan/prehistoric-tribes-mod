@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-30 — 1h video frame match (fix-v10)
+- Report: docs/FIX-V10.md (frame_159/630/1449).
+- HUD original-style: top parchment population x/y, berry food, wood,
+  stone, bones chunky yellow; selected panel portrait/name/heart HP/
+  sex+age/mood/hunger/tired-Z/skill icons; bottom parchment message
+  strip + icon bar (no text buttons); small parchment minimap (click
+  kept); story speech box at top with speaker name.
+- Terrain organic orange dirt blobs, brighter grass/water, flower
+  sparkles; fog pure black with scallop+dither edge.
+- Buildings sand courtyard + stone ring + campfire/torches, blue
+  corner brackets, health bar, needs-worker "!".
+- Villagers smaller + bob + green ellipse, thought-bubble cloud,
+  cargo/weapon in hands, spear thrust; combat starburst hit flash +
+  chunky damage numbers.
+
 ## 2026-12-30 — Playtest bugs fixed (fix-v9)
 - Report: analysis/FIX-V9.md.
 - Every task has original pi0 above-head icon (meat/bones/deposit/
