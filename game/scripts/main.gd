@@ -149,6 +149,8 @@ const TASK_ICON := {"wood":"W","stone":"S","food":"F","fish":"f","hunt":"H","bui
 	"scout":"o","guard":"!","heal":"h","spell":"*","medicine":"x","bridge":"=",
 	"fight":"X","flee":"!","craft":"A","trap":"v","story":"s","quarrel":"?","steal":"f",
 	"wedding":"<3","funeral":"G","slaughter":"k","restock":"f","idle":"","move":"",
+	"meat":"M","bones":"b","deposit":"D","carry":"c","fetch":"F","raid_crop":"W",
+	"spell_cast":"*","steal_cattle":"H","rest":"Z",
 	"upgrade":"U","cage":"#","release":"!","graduate":"W"}
 
 var map_w := 384
@@ -194,6 +196,7 @@ var villager_frames := {}
 var building_tex := {}
 var icon_tex := {}
 var animal_tex := {}
+var animal_frames := {}  # kind -> [dir0 frames, dir1 frames] original walk/idle anim
 var new_tex := {}
 var menu_tex := {}
 var ui_layer: CanvasLayer
@@ -383,8 +386,17 @@ func _load_assets() -> void:
 				"res://assets_local/buildings/%s.png" % bname,
 				"res://assets_local/new/%s.png" % bname])
 			if t: building_tex[bname + str(lvl)] = t
+	# Above-head icons = original pi0 task-category sprites 579+cat
+	# (f.java q()). Hunt=animal head, wood=tree, meat=meat, deposit=
+	# basket-hut, carry/fetch=basket. Every task must have an icon:
+	# a missing entry fell back to a letter bubble (playtest bug).
 	var icon_map := {"wood":"task_cat13_tree","stone":"task_cat05_stone_pot",
 		"food":"task_cat07_basket","fish":"task_cat15_fish","hunt":"task_cat11_animal_head",
+		"meat":"task_cat03_meat","bones":"hud_bones_pile","deposit":"task_cat02_basket_hut",
+		"carry":"task_cat07_basket","fetch":"task_cat07_basket","raid_crop":"task_cat13_tree",
+		"spell_cast":"task_bubble_heal_cross","steal_cattle":"task_cat11_animal_head",
+		"rest":"task_cat10_tent","upgrade":"task_cat08_axe","cage":"task_cat11_animal_head",
+		"release":"task_cat11_animal_head","graduate":"task_cat14_spear",
 		"build":"task_cat10_tent","repair":"task_cat08_axe","cook":"task_cat01_pot",
 		"eat":"task_bubble_food_meat","sleep":"task_bubble_sleep_zzz","disco":"task_bubble_happy",
 		"marry":"task_bubble_love_hearts","wedding":"task_bubble_love_hearts",
@@ -393,7 +405,7 @@ func _load_assets() -> void:
 		"craft":"task_cat08_axe","rice":"task_cat06_mushroom","herd":"task_cat11_animal_head",
 		"pray":"task_bubble_happy","bury":"task_cat10_tent","funeral":"task_cat10_tent",
 		"shop":"task_cat07_basket","bath":"task_cat04_fish_water","spell":"task_bubble_heal_cross",
-		"medicine":"task_cat06_mushroom","bridge":"task_cat08_axe","flee":"task_bubble_angry",
+		"medicine":"task_cat06_mushroom","bridge":"task_cat08_axe","trap":"task_cat08_axe","flee":"task_bubble_angry",
 		"story":"task_bubble_happy2","quarrel":"task_bubble_angry","steal":"task_cat07_basket",
 		"slaughter":"task_cat03_meat","restock":"task_cat15_fish","milk":"task_cat01_pot",}
 	for task in TASK_ICON.keys():
@@ -401,6 +413,18 @@ func _load_assets() -> void:
 			"res://assets_local/icons/task_%s.png" % task,
 			"res://assets_local/icons/%s.png" % task])
 		if t: icon_tex[task] = t
+	# Original animal animation frames (idle_a, 2 direction blocks):
+	# deer 5/dir, boar 5/dir, saber 8/dir. One static frame made the
+	# deer look frozen (playtest bug).
+	for spec in [["deer","deer",5],["boar","boar",5],["saber","saber",8],["tiger","saber",8]]:
+		var dirs: Array = []
+		for d in 2:
+			var fr: Array = []
+			for f in int(spec[2]):
+				var ft := _load_tex("res://assets_local/animals/%s_idle_a_d%d_f%d.png" % [spec[1],d,f])
+				if ft: fr.append(ft)
+			dirs.append(fr)
+		if dirs[0].size()>0: animal_frames[spec[0]] = dirs
 	for a in ["deer","boar","saber","tiger","small","cow","buffalo","goat"]:
 		var t := _first_tex(["res://assets_local/animals/%s.png" % a,
 			"res://assets_local/animals/%s_idle_a_d0_f0.png" % a,
@@ -905,8 +929,8 @@ func _organic_terrain() -> void:
 	protected.resize(map_w*map_h)
 	for b in buildings:
 		var d: Dictionary = BUILDINGS[b["type"]]
-		for yy in range(b["tile"].y-1, b["tile"].y+int(d["h"])+1):
-			for xx in range(b["tile"].x-1, b["tile"].x+int(d["w"])+1):
+		for yy in range(b["tile"].y, b["tile"].y+int(d["h"])):
+			for xx in range(b["tile"].x, b["tile"].x+int(d["w"])):
 				if xx>=0 and yy>=0 and xx<map_w and yy<map_h:
 					protected[yy*map_w+xx] = 1
 	# Several majority passes break 4x rectangles (dirt/water/grass).
@@ -960,12 +984,18 @@ func _organic_terrain() -> void:
 			var h := _hash2(x,y,21)
 			if cat == 0:
 				if adj[2]: tile_id[i] = _variant(1,x,y)  # sandy shore
-				elif _hash2(x/7,y/7,31) % 5 == 0 and h % 3 == 0:
+				elif _hash2(x/9,y/9,31) % 7 == 0 and h % 3 == 0:
 					tile_id[i] = _variant(1,x,y)  # dirt patch in grass
 				else: tile_id[i] = _variant(0,x,y)
 			elif cat == 1:
-				if adj[0] and h % 3 == 0: tile_id[i] = _variant(0,x,y)
-				else: tile_id[i] = _variant(1,x,y)
+				# Grass-dominant like original video: the 4x dirt
+				# regions became huge brown fields with green
+				# rectangles (playtest). Dirt now survives only in
+				# small wobbled patches + shore; rest turns grass.
+				var patch := _hash2(x/11,y/11,61) % 6 == 0 and _hash2(x/3,y/3,71) % 4 != 0 and h % 5 != 0
+				var shore: bool = adj[2]
+				if patch or shore: tile_id[i] = _variant(1,x,y)
+				else: tile_id[i] = _variant(0,x,y)
 			elif cat == 2:
 				if adj[0] or adj[1]: tile_id[i] = 166 + h % 7  # shore reeds
 				elif h % 29 == 0: tile_id[i] = 166 + h % 7
@@ -999,19 +1029,18 @@ func _organic_terrain() -> void:
 			if id > 8 or protected[i]: continue
 			var h := _hash2(x,y,21)
 			if id <= 2:
-				if h % 9 == 0: tile_id[i] = 95 + h % 20
-				elif h % 7 == 0: tile_id[i] = 76 + h % 19
+				if h % 17 == 0: tile_id[i] = 95 + h % 20
+				elif h % 29 == 0: tile_id[i] = 76 + h % 19
 			elif id >= 3 and id <= 5:
-				if h % 6 == 0: tile_id[i] = 128 + h % 7
-				elif h % 11 == 0: tile_id[i] = 76 + h % 19
+				if h % 23 == 0: tile_id[i] = 128 + h % 7
 	# Dirt clearing around buildings, as original village ground.
 	for b in buildings:
 		var d: Dictionary = BUILDINGS[b["type"]]
-		for yy in range(b["tile"].y-2, b["tile"].y+int(d["h"])+2):
-			for xx in range(b["tile"].x-2, b["tile"].x+int(d["w"])+2):
+		for yy in range(b["tile"].y-1, b["tile"].y+int(d["h"])+1):
+			for xx in range(b["tile"].x-1, b["tile"].x+int(d["w"])+1):
 				if xx<1 or yy<1 or xx>=map_w-1 or yy>=map_h-1: continue
 				var i := yy*map_w+xx
-				if _terrain_cat(tile_id[i])==0 and _hash2(xx,yy,53)%4!=0:
+				if _terrain_cat(tile_id[i])==0 and _hash2(xx,yy,53)%3==0:
 					tile_id[i] = _variant(1,xx,yy)
 
 func _scatter_cells(x: int, y: int, id: int) -> Array:
@@ -1703,10 +1732,11 @@ func _action_order(action: String) -> void:
 				var p := _find_resource(v["pos"], action)
 				if not p.is_finite():
 					_say("No "+action+" found nearby"); continue
-				_set_task(v, action, p, -1, "player")
+				var gt := _world_to_tile(p)
+				_set_task(v, action, _adjacent_walkable(gt, v["pos"]), -1, "player")
 				v["repeat"] = action
 				v["gather_pos"] = p
-				var gt := _world_to_tile(p); v["gather_tile"] = [gt.x,gt.y]
+				v["gather_tile"] = [gt.x,gt.y]
 			"rice":
 				v["role"] = "farmer"
 				_set_task(v,"rice",_nearest_field(v),-1,"player")
@@ -1765,6 +1795,20 @@ func _try_marry(v: Dictionary) -> bool:
 	if best.is_empty(): return false
 	_marry(v,best,true)
 	return true
+
+func _adjacent_walkable(tile: Vector2i, from_pos: Vector2) -> Vector2:
+	# Stand NEXT TO a tree/stone (its tile is blocked), not on it:
+	# ordering wood sent villagers into the blocked tree tile where
+	# they slid around and never chopped (playtest bug).
+	var best := Vector2.INF; var bd := 1e18
+	for o in [Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1),
+			Vector2i(1,1),Vector2i(-1,-1),Vector2i(1,-1),Vector2i(-1,1)]:
+		var tx: int = tile.x+o.x; var ty: int = tile.y+o.y
+		if _blocked_tile(tx,ty): continue
+		var pp := _tile_center(tx,ty)
+		var d := from_pos.distance_squared_to(pp)
+		if d<bd: bd=d; best=pp
+	return best if best.is_finite() else _tile_center(tile.x,tile.y)
 
 func _find_resource(pos: Vector2, kind: String) -> Vector2:
 	# Returns Vector2.INF when nothing exists: no gathering from thin air.
@@ -2042,10 +2086,10 @@ func _order_at(world: Vector2) -> void:
 		elif child:
 			_set_task(v,"move",world+off,-1,"player"); v["repeat"]=""
 		elif id>=180 and id<=231:
-			_set_task(v,"wood",world,-1,"player"); v["repeat"]="wood"
+			_set_task(v,"wood",_adjacent_walkable(t,v["pos"]),-1,"player"); v["repeat"]="wood"
 			v["gather_pos"]=world; v["gather_tile"]=[t.x,t.y]
 		elif (id>=63 and id<=75) or (id>=115 and id<=127):
-			_set_task(v,"stone",world,-1,"player"); v["repeat"]="stone"
+			_set_task(v,"stone",_adjacent_walkable(t,v["pos"]),-1,"player"); v["repeat"]="stone"
 			v["gather_pos"]=world; v["gather_tile"]=[t.x,t.y]
 		elif id>=175 and id<=179:
 			# Per node: 175/176 food, 177 fish, 178 meat, 179 bones.
@@ -2603,11 +2647,33 @@ func _villager_task(v: Dictionary, dt: float) -> void:
 		else:
 			v["task"]="idle"; return
 	var dest: Vector2 = v["target_pos"]
-	var arrive_dist := 16.0
+	var arrive_dist := 24.0 if task in ["wood","stone","food","fish","meat","bones"] else 16.0
 	if task in ["fight","hunt","slaughter"]:
 		arrive_dist = _attack_range_px(v)
 	if v["state"]=="go":
-		if _move_towards(v,dest,dt) or v["pos"].distance_to(dest)<=arrive_dist:
+		# Stuck guard: blocked/sliding forever -> start work if close,
+		# else sidestep. Never stand vibrating against a tree.
+		# Measure movement over a 1s window (per-frame step is ~1.4px).
+		v["stuck_check_t"] = float(v.get("stuck_check_t",0.0)) + dt
+		if float(v["stuck_check_t"]) >= 1.0:
+			var lp: Vector2 = v.get("check_pos", v["pos"])
+			v["stuck_t"] = 1.3 if v["pos"].distance_to(lp) < 8.0 else 0.0
+			v["check_pos"] = v["pos"]
+			v["stuck_check_t"] = 0.0
+		var stuck_close: bool = float(v.get("stuck_t",0.0)) > 1.2 and v["pos"].distance_to(dest) < 52.0 \
+			and task in ["wood","stone","food","fish","meat","bones","build","repair","upgrade"]
+		if float(v.get("stuck_t",0.0)) > 1.2 and not stuck_close:
+			# Detour waypoint around whatever is blocking.
+			v["stuck_t"]=0.0
+			var perp := Vector2(-(dest-v["pos"]).y,(dest-v["pos"]).x).normalized()
+			v["detour_dest"]=dest
+			v["target_pos"]=v["pos"]+perp*70.0
+			dest=v["target_pos"]
+		if stuck_close or _move_towards(v,dest,dt) or v["pos"].distance_to(dest)<=arrive_dist:
+			v["stuck_t"] = 0.0
+			if v.has("detour_dest") and v["detour_dest"]!=null:
+				v["target_pos"]=v["detour_dest"]; v["detour_dest"]=null
+				return
 			v["state"]="work"; v["timer"]=0.0
 			# Enter building: worker/resident goes inside (original),
 			# task icon still shows above the building.
@@ -2672,11 +2738,11 @@ func _villager_task(v: Dictionary, dt: float) -> void:
 						(v["repeat"]=="meat" and tid==178) or \
 						(v["repeat"]=="bones" and tid==179)
 				if still:
-					_set_task(v,v["repeat"],v["gather_pos"])
+					_set_task(v,v["repeat"],_adjacent_walkable(Vector2i(int(gt[0]),int(gt[1])),v["pos"]))
 				else:
 					var p := _find_resource(v["pos"],v["repeat"])
 					if p.is_finite():
-						_set_task(v,v["repeat"],p)
+						_set_task(v,v["repeat"],_adjacent_walkable(_world_to_tile(p),v["pos"]))
 						v["gather_pos"]=p
 						var nt := _world_to_tile(p); v["gather_tile"]=[nt.x,nt.y]
 					else:
@@ -3029,9 +3095,18 @@ func _go_deposit(v: Dictionary) -> void:
 	v["slot"]=slot
 
 func _deplete_node(v: Dictionary, task: String) -> void:
-	# Stone/wood terrain never depletes. Node tasks deplete exactly
-	# the targeted node tile, nothing nearby.
+	# Wood/stone: each cycle visibly wears the tree/rock; after 4
+	# cycles it falls/is quarried out (grass), loop finds the next.
 	if task in ["wood","stone"]:
+		var gt0: Array = v.get("gather_tile",[-1,-1])
+		if gt0.size()>=2 and int(gt0[0])>=0:
+			var key0 := "%d,%d" % [int(gt0[0]),int(gt0[1])]
+			var wear := int(nodes.get(key0,{}).get("wear",0)) + 1
+			if wear >= 4:
+				tile_id[int(gt0[1])*map_w+int(gt0[0])] = _variant(0,int(gt0[0]),int(gt0[1]))
+				nodes.erase(key0)
+			else:
+				nodes[key0] = {"type":0,"amount":99,"x":int(gt0[0]),"y":int(gt0[1]),"wear":wear}
 		return
 	var gt: Array = v.get("gather_tile",[-1,-1])
 	if gt.size()<2 or int(gt[0])<0:
@@ -3237,7 +3312,8 @@ func _launch_projectile(v: Dictionary, target_pos: Vector2, target_id: int, targ
 	var dist: float = v["pos"].distance_to(target_pos)
 	var g := float(PROJ_GRAVITY.get(v["weapon"],30))
 	# Flight ticks = distance>g ? distance/g : 1 (original), 20 ticks/s.
-	var flight := maxf(0.12, (dist/g)/3.0)
+	var flight := clampf(dist/270.0, 0.35, 0.95)  # visible arc, original-style throw
+	v["throw_t"] = 0.38  # thrower wind-up/release pose
 	# Lead a moving target by velocity x flight.
 	var lead := target_pos
 	var tgt := _villager_by_id(target_id) if target_kind=="villager" else _animal_by_id(target_id) if target_kind=="animal" else {}
@@ -3648,6 +3724,13 @@ func _update_animals(dt: float) -> void:
 		if a["kind"]=="cow": a["milk"]=minf(1.0,a["milk"]+dt*0.02)
 		elif a["kind"]=="buffalo": a["milk"]=minf(1.0,a["milk"]+dt*0.012)
 		elif a["kind"]=="goat": a["milk"]=minf(1.0,a["milk"]+dt*0.008)
+		# Deer/boar flee a hunter closing in (original species 2
+		# flees when attacked; a standing deer was a playtest bug).
+		if a["kind"] in ["deer","boar","small"] and a["tribe"]<0:
+			var hunter := _nearest_villager(a["pos"], 105)
+			if not hunter.is_empty() and hunter["task"] in ["hunt","fight","slaughter"]:
+				a["target"] = a["pos"] + (a["pos"]-hunter["pos"]).normalized()*190.0
+				a["timer"] = maxf(a["timer"], 1.2)
 		a["timer"]-=dt
 		if a["timer"]<=0:
 			a["timer"]=rng.randf_range(2,6)
@@ -3662,9 +3745,27 @@ func _update_animals(dt: float) -> void:
 			elif a["tribe"]>=0:
 				pass  # herdsman sets target
 			else:
-				a["target"]=a["home"]+Vector2(rng.randf_range(-140,140),rng.randf_range(-95,95))
-		var speed := 30.0 if a["kind"] in ["tiger","saber","deer"] else 20.0
+				# Wander to a walkable spot (not into trees/stone,
+				# where sliding left the animal frozen).
+				for try_i in 8:
+					var cand: Vector2 = a["home"]+Vector2(rng.randf_range(-170,170),rng.randf_range(-115,115))
+					var ct := _world_to_tile(cand)
+					if not _blocked_tile(ct.x,ct.y):
+						a["target"]=cand; break
+		# Graze briefly, then walk: idle timer pauses are short.
+		var fleeing: bool = a["kind"] in ["deer","boar"] and a["pos"].distance_to(a["target"])>150.0
+		var speed := 52.0 if fleeing else 34.0 if a["kind"] in ["tiger","saber","deer"] else 22.0
+		var before: Vector2 = a["pos"]
 		_move_towards(a,a["target"],dt,speed)
+		a["moving"] = a["pos"].distance_to(before) > 0.05
+		# Stuck animal picks a new wander target instead of freezing.
+		if not a["moving"] and a["pos"].distance_to(a["target"])>30.0:
+			a["stuck_t"] = float(a.get("stuck_t",0.0)) + dt
+			if float(a["stuck_t"]) > 0.8:
+				a["stuck_t"]=0.0; a["timer"]=0.0
+				a["target"]=a["pos"]+Vector2(rng.randf_range(-120,120),rng.randf_range(-80,80))
+		else:
+			a["stuck_t"]=0.0
 		# Livestock do not cluster/overlap: gentle separation.
 		if a["tribe"]>=0:
 			for o in animals:
@@ -4639,8 +4740,18 @@ func _draw() -> void:
 	for a in animals:
 		if not a["alive"] or not _visible(a["pos"],origin,vp): continue
 		var tex = animal_tex.get(a["kind"])
+		# Original walk/idle frames, direction by movement, frame by
+		# distance walked (a["walk"] from _move_towards).
+		if animal_frames.has(a["kind"]):
+			var dirs: Array = animal_frames[a["kind"]]
+			var dblock: int = 1 if a["target"].x < a["pos"].x else 0
+			if dirs.size()>dblock and dirs[dblock].size()>0:
+				var fr: Array = dirs[dblock]
+				var fi: int = int(a.get("walk",0.0)/7.0) % fr.size() if a.get("moving",false) else int(sim_time*2.0 + float(a["id"])) % fr.size()
+				tex = fr[fi]
 		if tex:
-			draw_texture(tex,a["pos"]-Vector2(tex.get_width()/2,tex.get_height()-4))
+			var bob := -1.5 if a.get("moving",false) and int(a.get("walk",0.0)/7.0)%2==0 else 0.0
+			draw_texture(tex,a["pos"]-Vector2(tex.get_width()/2,tex.get_height()-4+bob))
 		else:
 			var col := Color(0.85,0.55,0.20) if a["kind"] in ["tiger","saber"] else \
 				Color(0.92,0.90,0.85) if a["kind"]=="cow" else Color(0.55,0.45,0.35)
@@ -4654,6 +4765,7 @@ func _draw() -> void:
 	for v in vs:
 		if not v["alive"] or not _visible(v["pos"],origin,vp): continue
 		var p: Vector2=v["pos"]
+		var task: String=v["task"]
 		# Courtyard workers stay VISIBLE inside the building yard
 		# (original video), task icon above head as usual.
 		if v["id"] in selected_list:
@@ -4665,7 +4777,13 @@ func _draw() -> void:
 		var frames: Array=villager_frames.get(kind,[])
 		var drawn := false
 		if frames.size()==8:
-			var frame := int(v["walk"]/5.5)%4 if v["state"]=="go" else 0
+			# Working villagers animate too (chop/build/craft cycle),
+			# facing their target; throwers lean into the throw.
+			var working: bool = v["state"]=="work" and task not in ["sleep","eat","idle","move"]
+			if working:
+				v["dir"] = _dir_of(v["target_pos"]-p) if v["target_pos"].distance_to(p)>4.0 else v["dir"]
+			var frame := int(v["walk"]/5.5)%4 if v["state"]=="go" else \
+				int(sim_time*5.0 + float(v["id"]))%4 if working else 0
 			var tex: Texture2D=frames[v["dir"]][frame]
 			if tex:
 				var mod := Color.WHITE
@@ -4681,13 +4799,17 @@ func _draw() -> void:
 		if v["role"]=="chief":
 			draw_circle(p+Vector2(0,-30),3,Color(1,0.85,0.2))
 		# Floating task icon above head, original position.
-		var task: String=v["task"]
 		if task not in ["idle","move",""]:
-			var ip := p+Vector2(0,-34)
-			if icon_tex.has(task):
-				# Original above-head icon size (~11px), not a big bubble.
-				var it: Texture2D=icon_tex[task]
-				var isz := Vector2(11,11) if it.get_width()<=13 else Vector2(13,15)
+			var ip := p+Vector2(0,-36)
+			# Deposit shows what is being carried (meat/wood/...).
+			var icon_task: String = task
+			if task=="deposit" and str(v.get("cargo","")) in icon_tex:
+				icon_task = str(v["cargo"])
+			if icon_tex.has(icon_task):
+				var it: Texture2D=icon_tex[icon_task]
+				var isz := Vector2(17,17) if it.get_width()<=16 else Vector2(19,21)
+				draw_circle(ip,11.5,Color(1,1,1,0.88))
+				draw_arc(ip,11.5,0,TAU,24,Color(0.35,0.25,0.12,0.8),1.2)
 				draw_texture_rect(it,Rect2(ip-isz*0.5,isz),false)
 			else:
 				draw_circle(ip,5,Color(1,1,1,0.92))
@@ -4695,15 +4817,41 @@ func _draw() -> void:
 				var glyph: String=TASK_ICON.get(task,"?")
 				draw_string(ThemeDB.fallback_font,ip+Vector2(-2,2),glyph,
 					HORIZONTAL_ALIGNMENT_LEFT,-1,7,Color(0.15,0.15,0.15))
+		if v["state"]=="work" and task in ["wood","stone","food","meat","bones","build","craft"]:
+			# Swinging tool + chips so chopping/work reads clearly.
+			var sw := sin(sim_time*9.0 + float(v["id"]))
+			var hand := p+Vector2(7,-20)
+			var tip := hand + Vector2(9+sw*5, -6+absf(sw)*9)
+			draw_line(hand,tip,Color(0.42,0.28,0.12),2.0)
+			draw_circle(tip,2.4,Color(0.6,0.58,0.52))
+			for ci in 3:
+				var ph := fmod(sim_time*2.2 + float(ci)*0.37 + float(v["id"])*0.1, 1.0)
+				draw_circle(p+Vector2(12+ph*10,-8-ph*12+ph*ph*16),1.5,Color(0.75,0.6,0.35,1.0-ph))
+		if float(v.get("throw_t",0.0))>0.0:
+			v["throw_t"] = float(v["throw_t"]) - 0.016
+			var tp := p+Vector2(8,-26)
+			draw_line(tp,tp+Vector2(10,-8),Color(0.42,0.28,0.12),2.2)
 		if v["hp"]<v["max_hp"]*0.6:
 			draw_rect(Rect2(p+Vector2(-8,-36),Vector2(16,3)),Color(0.4,0,0))
 			draw_rect(Rect2(p+Vector2(-8,-36),Vector2(16*v["hp"]/v["max_hp"],3)),Color.GREEN)
 	# Projectiles in flight (parabola) + floating damage numbers.
 	for pr in projectiles:
 		var pp: Vector2 = pr["pos"]
-		var dirv: Vector2 = (pr["to"]-pr["from"]).normalized()
-		draw_line(pp-dirv*9,pp+dirv*3,Color(0.35,0.22,0.10),2.0)
-		draw_circle(pp,2.2,Color(0.85,0.80,0.70))
+		# Spear/arrow aligned to its arc (velocity incl. gravity),
+		# shaft + head + fletching, ground shadow below.
+		var f: float = clampf(float(pr["t"])/float(pr["flight"]),0.0,1.0)
+		var vel: Vector2 = (pr["to"]-pr["from"]) + Vector2(0,-float(pr["gravity"])*1.6*(1.0-2.0*f))
+		var dirv: Vector2 = vel.normalized()
+		var ground: Vector2 = pr["from"].lerp(pr["to"],f) + Vector2(0,10)
+		draw_circle(ground,3.0,Color(0,0,0,0.25))
+		if pr["weapon"] in ["stone","sling"]:
+			draw_circle(pp,2.6,Color(0.55,0.52,0.48))
+		else:
+			draw_line(pp-dirv*13,pp+dirv*7,Color(0.42,0.28,0.12),2.2)
+			draw_line(pp+dirv*7,pp+dirv*11,Color(0.85,0.85,0.80),2.6)  # head
+			var perp := Vector2(-dirv.y,dirv.x)
+			draw_line(pp-dirv*13,pp-dirv*16+perp*3,Color(0.9,0.85,0.7),1.6)
+			draw_line(pp-dirv*13,pp-dirv*16-perp*3,Color(0.9,0.85,0.7),1.6)
 	for dn in damage_numbers:
 		draw_string(ThemeDB.fallback_font,dn["pos"],str(dn["text"]),
 			HORIZONTAL_ALIGNMENT_CENTER,-1,11,Color(1,0.9,0.3))

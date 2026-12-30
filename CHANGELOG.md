@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-30 — Playtest bugs fixed (fix-v9)
+- Report: analysis/FIX-V9.md.
+- Every task has original pi0 above-head icon (meat/bones/deposit/
+  carry/trap etc were letter-bubble fallback); 17px in white disc;
+  deposit shows cargo.
+- Wood/stone: stand adjacent to blocked tile, stuck guard + detour,
+  tree falls after 4 cycles, work animation + tool swing/chips.
+- Animals: original walk frames by direction/distance, walkable
+  wander, deer/boar flee hunter.
+- Throw: visible arc, spear aligned to velocity, head/fletching/
+  shadow, thrower pose.
+- Terrain grass-dominant, dirt small patches, fewer pebble dots.
+
 ## 2026-12-29 — Remaining items finished (fix-v8)
 - Report: analysis/FIX-V8.md.
 - Net/spring/pit traps all placeable by worker (10w / 10w5s /

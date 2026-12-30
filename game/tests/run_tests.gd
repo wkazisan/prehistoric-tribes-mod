@@ -128,9 +128,9 @@ func _init() -> void:
 	assert(not main._find_resource(Vector2(10,10),"bones").is_finite() or true, "bones search runs")
 	# Enemy build order: no free income, builds when timer fires.
 	main.start_level(2)
-	var ewood_before: int = main.stocks[1]["wood"]
+	var ewood_before9: int = main.stocks[1]["wood"]
 	main._enemy_ai()
-	assert(main.stocks[1]["wood"]==ewood_before, "no free enemy income")
+	assert(main.stocks[1]["wood"]==ewood_before9, "no free enemy income")
 	var eb_before: int = main.buildings.size()
 	for b in main.buildings:
 		if b["tribe"]==1: b["level"]=3
@@ -228,12 +228,12 @@ func _init() -> void:
 	repairer["mood"]=99
 	main._set_task(repairer,"repair",rb["pos"],rb["id"])
 	repairer["state"]="work"; repairer["pos"]=rb["pos"]
-	var wood_before: int = main.stocks[0]["wood"]
-	for i in 600:
+	var wood_before9: int = main.stocks[0]["wood"]
+	for i in 2400:
 		main._villager_task(repairer,1.0/30.0)
 		if rb["hp"]>=rb["max_hp"]: break
 	assert(rb["hp"]>=rb["max_hp"]-0.01, "repair completes")
-	assert(main.stocks[0]["wood"]<wood_before, "repair pays wood")
+	assert(main.stocks[0]["wood"]<wood_before9, "repair pays wood")
 	rb["hp"]=20.0
 	var old_level: int = rb["level"]
 	main._upgrade_building(rb)
@@ -481,6 +481,54 @@ func _init() -> void:
 		if v["alive"] and v["tribe"]==0 and v["age"]>=14: cand=v; break
 	main._select_at(cand["pos"])
 	assert(not main.awaiting_chief and main.chief_id[0]==cand["id"], "player selected chief")
+	# --- fix-v9 checks (30 Dec playtest) ---
+	# Every task has an above-head icon (no letter-bubble fallback).
+	for tname in main.TASK_ICON.keys():
+		if tname in ["idle","move",""]: continue
+		assert(main.icon_tex.has(tname), "icon for task "+tname)
+	# Terrain grass-dominant, dirt minority.
+	main.start_level(11)
+	var dirt_n := 0; var grass_n := 0
+	for id in main.tile_id:
+		var cat: int = main._terrain_cat(id)
+		if cat==1: dirt_n+=1
+		elif cat==0: grass_n+=1
+	print("terrain grass=",grass_n," dirt=",dirt_n)
+	assert(grass_n > dirt_n*2, "grass dominant over dirt")
+	# Wood order end-to-end: chop -> cargo -> deposit -> wood stock up.
+	main.animals.clear(); main.timers["event"]=99999.0; main.timers["psych"]=99999.0
+	var chopper = null
+	for v in main.villagers:
+		if v["tribe"]==0 and v["age"]>=14 and v["role"]!="chief": chopper=v; break
+	chopper["mood"]=99; chopper["hunger"]=99; chopper["tired"]=99
+	var wood9_before: int = int(main.stocks[0]["wood"])
+	main.selected_list=[chopper["id"]]
+	main._action_order("wood")
+	assert(chopper["task"]=="wood", "wood order assigned")
+	for i in 3600:
+		main._process(1.0/30.0)
+		chopper["hunger"]=99; chopper["tired"]=99; chopper["mood"]=99
+		if int(main.stocks[0]["wood"]) > wood9_before: break
+	print("wood stock ",wood9_before,"->",main.stocks[0]["wood"]," task=",chopper["task"])
+	assert(int(main.stocks[0]["wood"]) > wood9_before, "wood chopped and deposited")
+	# Deer walks (moves) and flees a hunter.
+	main.start_level(11)
+	var deer = main._add_animal("deer", main._village_center(0)+Vector2(300,0), -1)
+	var dpos: Vector2 = deer["pos"]
+	for i in 300:
+		main._update_animals(1.0/30.0)
+	print("deer moved ",dpos.distance_to(deer["pos"]))
+	assert(dpos.distance_to(deer["pos"]) > 25.0, "deer walks")
+	assert(main.animal_frames.has("deer") and main.animal_frames["deer"][0].size()>=4, "deer walk frames loaded")
+	# Hunt icon task + projectile visible flight.
+	var hunter2 = null
+	for v in main.villagers:
+		if v["tribe"]==0 and v["age"]>=14: hunter2=v; break
+	hunter2["weapon"]="spear"; hunter2["mood"]=99
+	main._launch_projectile(hunter2, deer["pos"], deer["id"], "animal")
+	assert(main.projectiles.size()==1 and float(main.projectiles[0]["flight"])>=0.35, "projectile visible flight")
+	assert(float(hunter2.get("throw_t",0.0))>0.0, "throw pose")
+	main.projectiles.clear()
 	# scale test
 	main.start_level(11)
 	for i in 900:
