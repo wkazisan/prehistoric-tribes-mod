@@ -561,6 +561,33 @@ func _init() -> void:
 	assert(main.hit_flashes.size()==1, "hit starburst spawned")
 	for i in 20: main._update_projectiles(1.0/30.0)
 	assert(main.hit_flashes.is_empty(), "hit starburst expires")
+	# --- fix-v11 checks (video LGgLRj9mhBg) ---
+	main.start_level(4)  # wastelands q4: dirt-dominant like video
+	var dirt11 := 0; var grass11 := 0
+	for id in main.tile_id:
+		if id>=3 and id<=5: dirt11+=1
+		elif id<=2: grass11+=1
+	print("WASTELANDS dirt=",dirt11," grass=",grass11)
+	assert(dirt11>grass11, "wastelands dirt dominant")
+	assert(main.score_stats.size()==3 and main.score_stats[0].has("built"), "score counters")
+	main._toggle_map()
+	assert(main.map_panel.visible, "full map opens")
+	main._toggle_map()
+	main.build_mode="kitchen"; main._refresh_hud()
+	assert(main.build_info_panel.visible, "build info parchment")
+	assert("KITCHEN" in main.build_info_refs["name"].text, "build info name")
+	main.build_mode=""
+	main.damage_numbers.clear(); main._add_damage_number(Vector2.ZERO,17)
+	assert(main.damage_numbers[0]["text"]=="-17", "damage number minus")
+	main._toggle_pause_menu()
+	var pause_texts: Array = []
+	var stack2: Array = [main.menu_panel]
+	while stack2.size()>0:
+		var n2 = stack2.pop_back()
+		for ch2 in n2.get_children(): stack2.append(ch2)
+		if n2 is Button: pause_texts.append(n2.text)
+	assert("RESUME" in pause_texts and "LOAD" in pause_texts and "SAVE" in pause_texts, "original pause menu")
+	main._toggle_pause_menu()
 	# scale test
 	main.start_level(11)
 	for i in 900:

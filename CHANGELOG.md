@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-30 — YouTube LGgLRj9mhBg frame match (fix-v11)
+- Report: docs/FIX-V11.md (642 frames, Wastelands HARD 53:30).
+- Pause menu RESUME/LOAD/SAVE/OPTIONS/HELP/QUIT; save-over confirm
+  "PREVIOUS SAVE DATA WILL BE LOST! CONTINUE?" + "GAME SAVED."
+- SCORE screen (population/built/razed/killed/resources/total,
+  player vs enemy) with tracked counters.
+- Full map screen (M / Map button): orange building blocks, green
+  camera rectangle, click to jump; minimap colours matched.
+- Build info parchment: thumbnail, name, description, cost,
+  "PLACE THE BUILDING.", red X cancel.
+- Wastelands/desert dirt-dominant smooth orange ground again;
+  tomahawk/axe spinning disc projectiles; damage numbers -N,
+  red for big hits.
+- Not in video: options screen, slot list, night, disco/kitchen
+  close-up, shaman spell menu, lose screen (see report).
+
 ## 2026-12-30 — 1h video frame match (fix-v10)
 - Report: docs/FIX-V10.md (frame_159/630/1449).
 - HUD original-style: top parchment population x/y, berry food, wood,

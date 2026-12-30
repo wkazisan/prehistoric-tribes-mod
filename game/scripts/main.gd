@@ -239,6 +239,12 @@ var chief_hut_at_start := false
 var breed_cooldown := [0.0,0.0,0.0]  # original stock[18] 750 ticks
 var enemy_stock_stage := [0,0,0]     # rec277/278 weapon stock grants
 var objective_text := ""
+# Score counters (video 53:20 SCORE screen): per tribe built/razed/killed.
+var score_stats := [{}, {}, {}]
+var map_panel: PanelContainer
+var map_view: TextureRect
+var build_info_panel: PanelContainer
+var build_info_refs := {}
 # Original English story segments (story_tutorial.txt) mapped to
 # campaign levels q0-q7; custom maps get no story. English only.
 const STORY := {
@@ -734,6 +740,7 @@ func _build_ui() -> void:
 		["Form Up","train", func(): _form_up()],
 		["Villagers","scout", func(): _villagers_info()],
 		["Spell","spell", func(): _cycle_spell()],
+		["Map","scout", func(): _toggle_map()],
 		["Pause","", func(): _toggle_pause_menu()],
 	]
 	for a in actions:
@@ -797,6 +804,66 @@ func _build_ui() -> void:
 	_btn(bv, "Craft weapon: next", func(): _cycle_craft())
 	for c in bv.get_children():
 		if c is Button: _style_btn(c)
+	# Build info parchment (video 14:00 kitchen / 31:15 armoury):
+	# thumbnail left, NAME + description, cost, PLACE THE BUILDING.
+	build_info_panel = PanelContainer.new()
+	build_info_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	build_info_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	build_info_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	build_info_panel.offset_bottom = -104
+	build_info_panel.add_theme_stylebox_override("panel", _parchment())
+	build_info_panel.visible = false
+	ui_layer.add_child(build_info_panel)
+	var bih := HBoxContainer.new()
+	bih.add_theme_constant_override("separation", 10)
+	build_info_panel.add_child(bih)
+	var bthumb := TextureRect.new()
+	bthumb.custom_minimum_size = Vector2(84,84)
+	bthumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bthumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	bthumb.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	bih.add_child(bthumb)
+	build_info_refs["thumb"] = bthumb
+	var biv := VBoxContainer.new()
+	bih.add_child(biv)
+	build_info_refs["name"] = _chunky(Label.new(), 24, Color(0.45,0.28,0.12))
+	biv.add_child(build_info_refs["name"])
+	build_info_refs["desc"] = _chunky(Label.new(), 16, Color(0.45,0.28,0.12))
+	build_info_refs["desc"].autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	build_info_refs["desc"].custom_minimum_size = Vector2(380,0)
+	biv.add_child(build_info_refs["desc"])
+	build_info_refs["cost"] = _chunky(Label.new(), 18)
+	biv.add_child(build_info_refs["cost"])
+	var bx := Button.new()
+	bx.text = "X"
+	bx.custom_minimum_size = Vector2(40,40)
+	bx.add_theme_color_override("font_color", Color(0.85,0.15,0.10))
+	bx.add_theme_font_size_override("font_size", 26)
+	bx.pressed.connect(func(): build_mode = ""; _refresh_hud())
+	bih.add_child(bx)
+	# Full map parchment (video 27:55 / 49:35): explored land,
+	# orange building blocks, green camera rectangle, click to jump.
+	map_panel = PanelContainer.new()
+	map_panel.set_anchors_preset(Control.PRESET_CENTER)
+	map_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	map_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	map_panel.add_theme_stylebox_override("panel", _parchment())
+	map_panel.visible = false
+	ui_layer.add_child(map_panel)
+	var mv := VBoxContainer.new()
+	map_panel.add_child(mv)
+	var ml := _chunky(Label.new(), 24, Color(0.45,0.28,0.12))
+	ml.text = "MAP (click to go there, M to close)"
+	ml.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mv.add_child(ml)
+	map_view = TextureRect.new()
+	map_view.custom_minimum_size = Vector2(600,600)
+	map_view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	map_view.stretch_mode = TextureRect.STRETCH_SCALE
+	map_view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	map_view.mouse_filter = Control.MOUSE_FILTER_STOP
+	map_view.gui_input.connect(_on_fullmap_input)
+	mv.add_child(map_view)
 	menu_panel = PanelContainer.new()
 	menu_panel.set_anchors_preset(Control.PRESET_CENTER)
 	menu_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -923,15 +990,28 @@ func _show_about() -> void:
 	_btn(v, "Back", func(): _show_main_menu())
 
 func _show_save_menu(saving: bool) -> void:
-	var v := _menu_box("Save Game" if saving else "Load Game")
+	var v := _menu_box("SAVE" if saving else "LOAD")
 	for slot in range(1, 7):
 		var exists := FileAccess.file_exists("user://save%d.json" % slot)
+		var sl := slot
 		_btn(v, "Slot %d%s %s" % [slot, " (campaign)" if slot==1 else " (custom)" if slot==2 else "", "(saved)" if exists else "(empty)"], func():
-			save_slot = slot
-			if saving: save_game(slot)
-			elif exists: load_game(slot)
-			menu_panel.visible = false
-			paused = false)
+			save_slot = sl
+			if saving and exists:
+				# Original confirm parchment (video 05:05).
+				var cv := _menu_box("")
+				var cl := _chunky(Label.new(), 24, Color(0.45,0.28,0.12))
+				cl.text = "PREVIOUS SAVE\nDATA WILL BE\nLOST! CONTINUE?"
+				cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				cv.add_child(cl)
+				_btn(cv, "YES", func():
+					save_game(sl); menu_panel.visible = false; paused = false
+					_say("GAME SAVED."))
+				_btn(cv, "NO", func(): _show_save_menu(true))
+			elif saving:
+				save_game(sl); menu_panel.visible = false; paused = false
+				_say("GAME SAVED.")
+			elif exists:
+				load_game(sl); menu_panel.visible = false; paused = false)
 	_btn(v, "Back", func(): _show_main_menu() if not in_game else _toggle_pause_menu())
 
 func _toggle_pause_menu() -> void:
@@ -942,14 +1022,16 @@ func _toggle_pause_menu() -> void:
 		paused = false
 		return
 	paused = true
-	var v := _menu_box("Paused")
-	_btn(v, "Resume", func(): menu_panel.visible = false; paused = false)
-	_btn(v, "Save Game", func(): _show_save_menu(true))
-	_btn(v, "Load Game", func(): _show_save_menu(false))
-	_btn(v, "Options / Settings", func(): _show_options())
-	_btn(v, "Help", func(): _show_help())
-	_btn(v, "Main Menu", func(): _show_main_menu())
-	_btn(v, "Quit", func(): get_tree().quit())
+	# Original pause parchment (video 13:50 etc): RESUME LOAD SAVE
+	# OPTIONS HELP QUIT, in that order. MAIN MENU is our extra.
+	var v := _menu_box("")
+	_btn(v, "RESUME", func(): menu_panel.visible = false; paused = false)
+	_btn(v, "LOAD", func(): _show_save_menu(false))
+	_btn(v, "SAVE", func(): _show_save_menu(true))
+	_btn(v, "OPTIONS", func(): _show_options())
+	_btn(v, "HELP", func(): _show_help())
+	_btn(v, "MAIN MENU", func(): _show_main_menu())
+	_btn(v, "QUIT", func(): get_tree().quit())
 
 func _say(t: String) -> void:
 	message = t
@@ -973,6 +1055,7 @@ func start_level(idx: int) -> void:
 	waves_survived = 0
 	wave_active = false
 	wave_attacker_ids.clear(); projectiles.clear(); damage_numbers.clear()
+	score_stats = [{"built":0,"razed":0,"killed":0},{"built":0,"razed":0,"killed":0},{"built":0,"razed":0,"killed":0}]
 	verdict_timer = -1.0; enemy_build_idx = [0,0,0]; enemy_build_timer = [8.0,8.0,8.0]
 	node_regen_acc = 0.0; carcass_acc = 0.0; chief_hut_at_start = false
 	breed_cooldown = [0.0,0.0,0.0]; enemy_stock_stage = [0,0,0]
@@ -1150,7 +1233,13 @@ func _organic_terrain() -> void:
 				# regions became huge brown fields with green
 				# rectangles (playtest). Dirt now survives only in
 				# small wobbled patches + shore; rest turns grass.
+				# Video LGgLRj9mhBg (Wastelands): orange dirt is the
+				# dominant ground there, grass is the patch. Desert
+				# pass same. Other levels keep grass-dominant.
+				var dirt_land: bool = int(LEVELS[level_idx].get("q",-1)) in [4,8]
 				var patch := _hash2(x/11,y/11,61) % 6 == 0 and _hash2(x/3,y/3,71) % 4 != 0 and h % 5 != 0
+				if dirt_land:
+					patch = _hash2(x/13,y/13,61) % 5 != 0 or h % 4 != 0
 				var shore: bool = adj[2]
 				if patch or shore: tile_id[i] = _variant(1,x,y)
 				else: tile_id[i] = _variant(0,x,y)
@@ -1238,6 +1327,10 @@ func _load_original_level(q: int) -> bool:
 			elif id >= 6 and id <= 8: base_cat = 2
 			elif id >= 115 and id <= 134: base_cat = 1
 			elif id == 243: base_cat = 1
+			# Wastelands/desert (video): objects stand on orange dirt,
+			# not grass. Flowers keep grass.
+			if q in [4,8] and id > 8 and not (id>=95 and id<=114):
+				base_cat = 1
 			# Fill block with underlying base (cliff fills as itself).
 			for dy in SCALE:
 				for dx in SCALE:
@@ -2917,6 +3010,8 @@ func _villager_task(v: Dictionary, dt: float) -> void:
 				b["progress"] += dt*0.05*_work_rate(v)
 				if b["progress"]>=1.0:
 					b["built"]=true; b["hp"]=b["max_hp"]; done=true
+					if score_stats.size()>int(b["tribe"]):
+						score_stats[int(b["tribe"])]["built"] = int(score_stats[int(b["tribe"])].get("built",0))+1
 					if b["tribe"]==0:
 						var need_role: String = {"kitchen":"cook","armoury":"armourer","disco":"dj","sanctuary":"shaman"}.get(b["type"],"")
 						var has_role := false
@@ -3504,7 +3599,7 @@ func _update_projectiles(dt: float) -> void:
 
 func _add_damage_number(pos: Vector2, amount: float) -> void:
 	if amount>=1.0:
-		damage_numbers.append({"pos":pos+Vector2(0,-34),"text":str(int(round(amount))),"t":0.0})
+		damage_numbers.append({"pos":pos+Vector2(0,-34),"text":"-"+str(int(round(amount))),"amount":amount,"t":0.0})
 
 func _resolve_damage(attacker: Dictionary, target: Dictionary, raw: float, is_building: bool, dist_px: float) -> float:
 	var dmg := raw
@@ -3623,6 +3718,8 @@ func _destroy_building(b: Dictionary, attacker: Dictionary) -> void:
 				timers["wave"]=20.0
 				_say("Enemy land captured! Survive 10 waves!")
 		return
+	if int(attacker.get("tribe",-1))>=0 and score_stats.size()>int(attacker["tribe"]):
+		score_stats[int(attacker["tribe"])]["razed"] = int(score_stats[int(attacker["tribe"])].get("razed",0))+1
 	var was_player_chief: bool = b["tribe"]==0 and b["type"]=="chief_hut"
 	b["hp"]=0; b["built"]=false; b["upgrading"]=false; b["upgrade_progress"]=0.0
 	# Eject occupants.
@@ -3636,6 +3733,10 @@ func _destroy_building(b: Dictionary, attacker: Dictionary) -> void:
 
 func _kill(v: Dictionary, killer: String, killer_id: int = -1) -> void:
 	if not v["alive"]: return
+	if killer_id>=0:
+		var kv := _villager_by_id(killer_id)
+		if not kv.is_empty() and int(kv["tribe"])!=int(v["tribe"]) and score_stats.size()>int(kv["tribe"]):
+			score_stats[int(kv["tribe"])]["killed"] = int(score_stats[int(kv["tribe"])].get("killed",0))+1
 	v["alive"]=false; v["corpse"]=true; v["inside"]=-1
 	# Widow/widower free to remarry.
 	for sid in v["spouses"]:
@@ -4365,6 +4466,24 @@ func _show_end(won: bool) -> void:
 	for v in villagers:
 		if v["tribe"]==0: v["pride"]=30.0
 	var v := _menu_box("Victory!" if won else "Defeat")
+	# Original SCORE parchment (video 53:20): player | enemy columns.
+	var sc := _chunky(Label.new(), 22, Color(0.45,0.28,0.12))
+	var rows: Array = []
+	for tribe in [0,1]:
+		var st: Dictionary = score_stats[tribe] if score_stats.size()>tribe else {}
+		var res := 0
+		if stocks.size()>tribe:
+			for k in ["food","wood","stone","bones"]: res += int(stocks[tribe].get(k,0))
+		var pop := _count_tribe(tribe)
+		var total := pop*10 + int(st.get("built",0))*25 + int(st.get("razed",0))*50 \
+			+ int(st.get("killed",0))*20 + res
+		rows.append([pop, int(st.get("built",0)), int(st.get("razed",0)),
+			int(st.get("killed",0)), res, total])
+	sc.text = "SCORE\nPOPULATION  %d | %d\nBUILDINGS BUILT  %d | %d\nBUILDINGS RAZED  %d | %d\nENEMIES KILLED  %d | %d\nRESOURCES  %d | %d\nTOTAL SCORE  %d | %d" % [
+		rows[0][0],rows[1][0],rows[0][1],rows[1][1],rows[0][2],rows[1][2],
+		rows[0][3],rows[1][3],rows[0][4],rows[1][4],rows[0][5],rows[1][5]]
+	sc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(sc)
 	_btn(v,"Next Level",func(): start_level(mini(level_idx+1,LEVELS.size()-1)))
 	_btn(v,"Play Again",func(): start_level(level_idx))
 	_btn(v,"Main Menu",func(): _show_main_menu())
@@ -4535,6 +4654,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F5: save_game(save_slot)
 			KEY_F9: load_game(save_slot)
 			KEY_B: build_panel.visible=not build_panel.visible
+			KEY_M: _toggle_map()
 		return
 	if not in_game or menu_panel.visible: return
 	if event is InputEventMouseButton:
@@ -4762,6 +4882,20 @@ func _refresh_hud() -> void:
 	if spell_mode!="": mode_line = "Spell: "+spell_mode+" — right-click target"
 	info_label.visible = mode_line != ""
 	info_label.text = mode_line
+	if build_info_panel:
+		build_info_panel.visible = build_mode != ""
+		if build_mode != "":
+			if BUILDINGS.has(build_mode):
+				var bd: Dictionary = BUILDINGS[build_mode]
+				build_info_refs["name"].text = str(bd["label"]).to_upper()
+				build_info_refs["desc"].text = str(BUILDING_DESC.get(build_mode,"")) + "\nPLACE THE BUILDING."
+				build_info_refs["cost"].text = "Wood %d   Stone %d   Bones %d" % [bd["cost"][0],bd["cost"][1],bd["cost"][2]]
+				build_info_refs["thumb"].texture = building_tex.get(build_mode+"1", null)
+			else:
+				build_info_refs["name"].text = build_mode.to_upper().replace("_"," ")
+				build_info_refs["desc"].text = "PLACE THE BUILDING."
+				build_info_refs["cost"].text = ""
+				build_info_refs["thumb"].texture = new_tex.get(build_mode, null)
 
 func _on_minimap_input(event: InputEvent) -> void:
 	# Zisan 29 Dec: click/drag on minimap takes camera to that part.
@@ -4802,7 +4936,12 @@ func _refresh_minimap() -> void:
 		if b["hp"]>0:
 			var t:=_world_to_tile(b["pos"])
 			if explored[t.y*map_w+t.x]:
-				img.set_pixel(t.x,t.y,Color(0.95,0.85,0.55) if b["tribe"]==0 else Color(0.9,0.3,0.25))
+				# Orange building blocks like the original map screen.
+				var bc := Color(0.98,0.55,0.04) if b["tribe"]==0 else Color(0.9,0.3,0.25)
+				for dy in 2:
+					for dx in 2:
+						if t.x+dx<map_w and t.y+dy<map_h:
+							img.set_pixel(t.x+dx,t.y+dy,bc)
 	for v in villagers:
 		if v["alive"]:
 			var t:=_world_to_tile(v["pos"])
@@ -4813,10 +4952,28 @@ func _refresh_minimap() -> void:
 	var tl := _world_to_tile(camera.position-half)
 	var br := _world_to_tile(camera.position+half)
 	for x in range(tl.x,br.x+1):
-		img.set_pixel(x,tl.y,Color.WHITE); img.set_pixel(x,br.y,Color.WHITE)
+		img.set_pixel(x,tl.y,Color(0.2,0.9,0.3)); img.set_pixel(x,br.y,Color(0.2,0.9,0.3))
 	for y in range(tl.y,br.y+1):
-		img.set_pixel(tl.x,y,Color.WHITE); img.set_pixel(br.x,y,Color.WHITE)
+		img.set_pixel(tl.x,y,Color(0.2,0.9,0.3)); img.set_pixel(br.x,y,Color(0.2,0.9,0.3))
 	minimap.texture=ImageTexture.create_from_image(img)
+
+func _toggle_map() -> void:
+	if not in_game: return
+	map_panel.visible = not map_panel.visible
+	if map_panel.visible:
+		_refresh_minimap()
+		map_view.texture = minimap.texture
+
+func _on_fullmap_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index==MOUSE_BUTTON_LEFT and mb.pressed:
+			var frac := Vector2(clampf(mb.position.x/maxf(map_view.size.x,1.0),0.0,1.0),
+				clampf(mb.position.y/maxf(map_view.size.y,1.0),0.0,1.0))
+			camera.position = Vector2(frac.x*map_w*TILE_W, frac.y*map_h*TILE_H)
+			_clamp_camera(); _refresh_minimap(); queue_redraw()
+			map_panel.visible = false
+			get_viewport().set_input_as_handled()
 
 func _showcase() -> void:
 	# Screenshot proof: new buildings/animals beside original ones.
@@ -4902,6 +5059,13 @@ func _draw() -> void:
 					var qx: int=x+o2.x; var qy: int=y+o2.y
 					if qx>=0 and qy>=0 and qx<map_w and qy<map_h and _terrain_cat(tile_id[qy*map_w+qx])==1:
 						dn += 1
+				if dn>=3:
+					# Interior dirt (Wastelands video): smooth orange
+					# ground, not per-tile cobblestone blobs.
+					draw_rect(Rect2(pos-Vector2(1,1),Vector2(TILE_W+2,TILE_H+2)),Color(0.76,0.49,0.14))
+					if _hash2(x,y,79)%4==0:
+						draw_circle(pos+Vector2(_hash2(x,y,80)%17+2,_hash2(x,y,81)%11+2),1.3,Color(0.64,0.41,0.15))
+					continue
 				var dscale := 0.52 + 0.12*float(dn)
 				var pts := PackedVector2Array()
 				for k in 10:
@@ -5198,7 +5362,16 @@ func _draw() -> void:
 		var dirv: Vector2 = vel.normalized()
 		var ground: Vector2 = pr["from"].lerp(pr["to"],f) + Vector2(0,10)
 		draw_circle(ground,3.0,Color(0,0,0,0.25))
-		if pr["weapon"] in ["stone","sling"]:
+		if pr["weapon"] in ["tomahawk","stone axe"]:
+			# Video 42:25: thrown axes fly as spinning pale discs.
+			var spin := float(pr["t"])*22.0
+			var disc := PackedVector2Array()
+			for k in 14:
+				var ang := TAU*float(k)/14.0
+				disc.append(pp+Vector2(cos(ang)*9.0,sin(ang)*3.4).rotated(spin))
+			draw_colored_polygon(disc,Color(0.88,0.84,0.72))
+			draw_circle(pp,2.0,Color(0.45,0.32,0.16))
+		elif pr["weapon"] in ["stone","sling"]:
 			draw_circle(pp,2.6,Color(0.55,0.52,0.48))
 		else:
 			draw_line(pp-dirv*13,pp+dirv*7,Color(0.42,0.28,0.12),2.2)
@@ -5220,8 +5393,10 @@ func _draw() -> void:
 	for dn in damage_numbers:
 		draw_string_outline(ThemeDB.fallback_font,dn["pos"],str(dn["text"]),
 			HORIZONTAL_ALIGNMENT_CENTER,-1,14,5,Color(0.25,0.12,0.04))
+		# Video combat: -1 dark, big hits red (-17/-16 at 50:15).
 		draw_string(ThemeDB.fallback_font,dn["pos"],str(dn["text"]),
-			HORIZONTAL_ALIGNMENT_CENTER,-1,14,Color(1,0.88,0.30))
+			HORIZONTAL_ALIGNMENT_CENTER,-1,14,
+			Color(0.92,0.15,0.08) if float(dn.get("amount",0))>=10.0 else Color(0.15,0.10,0.05))
 	# Night: dark-blue tint (never pure black on explored land) with
 	# warm light radius around buildings, torches and villagers.
 	var na := _night_amount()
