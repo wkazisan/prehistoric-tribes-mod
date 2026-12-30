@@ -7,6 +7,8 @@
   enemy, animals, savegame. Graphics/maps/menus/PLAN unchanged.
 - Movement: A* waypoint following around buildings/terrain,
   repath when stuck, replacing corner-steering/sliding.
+- BUILD/Q menu matched to screenshot: parchment tan bar, yellow
+  BUILD title, 5 square icons, green check / red X corners.
 - Tests: tests/test_modules.gd per-system + in-game (wood, hunt,
   eat, sleep, fight, assign-enter, birth, path, save/load) PASS;
   run_tests PASS; smoke 20 levels PASS.

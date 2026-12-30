@@ -50,6 +50,14 @@ new order clears cached path.
 - `tests/run_tests.gd` — TESTS PASS levels=20 villagers=911.
 - `tests/smoke_all.gd` — SMOKE ALL PASS (20 levels).
 
+## BUILD menu (Zisan screenshot)
+Q menu restyled to the screenshot: parchment tan bar, yellow
+pixel BUILD title top centre (title follows hovered item), 5
+square icon buttons (build axe, call to arms, villagers+check,
+info couple, form up+red X), green check bottom-left, red X
+bottom-right. Build panel title yellow centred, check/X corners.
+Screenshot: screenshots/fix-v13-build-menu.png.
+
 ## Honest remaining
 - Task execution bodies (the big _villager_task match) still live
   in main.gd; the rules they use are modular, the sequencing is

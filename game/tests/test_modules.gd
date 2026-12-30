@@ -216,5 +216,12 @@ func _init() -> void:
 	main.load_game(6)
 	assert(main.in_game, "save/load round-trip")
 	print("PASS in-game save/load")
+	# Q BUILD menu style (screenshot): parchment, yellow title, 5 icons
+	main._toggle_toolbar()
+	assert(main.q_menu_panel.visible, "Q menu opens")
+	assert(main.q_menu_title.text == "BUILD", "Q menu BUILD title")
+	main._toggle_toolbar()
+	assert(not main.q_menu_panel.visible, "Q menu closes")
+	print("PASS Q build menu")
 	print("MODULE TESTS ALL PASS")
 	quit(0)

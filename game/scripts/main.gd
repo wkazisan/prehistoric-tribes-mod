@@ -254,6 +254,8 @@ var objective_text := ""
 # Score counters (video 53:20 SCORE screen): per tribe built/razed/killed.
 var score_stats := [{}, {}, {}]
 var toolbar_panel: PanelContainer
+var q_menu_panel: PanelContainer
+var q_menu_title: Label
 var flow_custom := false
 var map_panel: PanelContainer
 var map_view: TextureRect
@@ -346,7 +348,7 @@ func _ready() -> void:
 		if "--shot-story" in args: start_level(0)
 		elif "--shot-help" in args: _show_help()
 		elif "--shot-options" in args: _show_options()
-		elif "--shot-build" in args: start_level(0); story_pages=[]; menu_panel.visible=false; paused=false; build_panel.visible=true
+		elif "--shot-build" in args: start_level(0); story_pages=[]; menu_panel.visible=false; paused=false; q_menu_panel.visible=true
 		elif "--shot-language" in args: _show_language_menu()
 		elif "--shot-menu" in args: _show_main_menu()
 		await get_tree().create_timer(1.5).timeout
@@ -793,6 +795,69 @@ func _build_ui() -> void:
 		var aname: String = a[0]
 		b.mouse_entered.connect(func(): hint_label.text = aname)
 		bar.add_child(b)
+	# Q menu (Zisan screenshot 31 Dec): parchment tan bar, yellow
+	# pixel title top centre, 5 square icon buttons in a row,
+	# green check bottom-left, red X bottom-right.
+	q_menu_panel = PanelContainer.new()
+	q_menu_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	q_menu_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	q_menu_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	q_menu_panel.offset_bottom = -104
+	q_menu_panel.visible = false
+	q_menu_panel.add_theme_stylebox_override("panel", _parchment(Color(0.85,0.70,0.45,0.98)))
+	ui_layer.add_child(q_menu_panel)
+	var qv := VBoxContainer.new()
+	qv.add_theme_constant_override("separation", 4)
+	q_menu_panel.add_child(qv)
+	q_menu_title = _chunky(Label.new(), 30, Color(1.0,0.82,0.10))
+	q_menu_title.text = "BUILD"
+	q_menu_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	qv.add_child(q_menu_title)
+	var qrow := HBoxContainer.new()
+	qrow.alignment = BoxContainer.ALIGNMENT_CENTER
+	qrow.add_theme_constant_override("separation", 8)
+	qv.add_child(qrow)
+	var qitems: Array = [
+		["BUILD", "craft", "", func(): build_panel.visible = true],
+		["CALL TO ARMS!", "fight", "", func(): _call_to_arms()],
+		["VILLAGERS", "scout", "✓", func(): _villagers_info()],
+		["INFO: NONE", "marry", "", func(): _villagers_info()],
+		["FORM UP", "train", "✕", func(): _form_up()],
+	]
+	for qi in qitems:
+		var qb := Button.new()
+		qb.custom_minimum_size = Vector2(72, 72)
+		qb.tooltip_text = qi[0]
+		_style_btn(qb)
+		if icon_tex.has(qi[1]):
+			qb.icon = icon_tex[qi[1]]
+			qb.expand_icon = true
+			qb.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		if qi[2] != "":
+			var mark := _chunky(Label.new(), 26,
+				Color(0.10,0.75,0.18) if qi[2] == "✓" else Color(0.90,0.12,0.08))
+			mark.text = qi[2]
+			mark.position = Vector2(46, 38)
+			mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			qb.add_child(mark)
+		var qname: String = qi[0]
+		qb.mouse_entered.connect(func(): q_menu_title.text = qname)
+		qb.pressed.connect(func(): q_menu_title.text = qname)
+		qb.pressed.connect(qi[3])
+		qrow.add_child(qb)
+	var qfoot := HBoxContainer.new()
+	qv.add_child(qfoot)
+	var qok := _btn(qfoot, "✓", func(): q_menu_panel.visible = false)
+	qok.add_theme_color_override("font_color", Color(0.10,0.75,0.18))
+	qok.add_theme_font_size_override("font_size", 30)
+	qok.custom_minimum_size = Vector2(56, 44)
+	var qsp := Control.new()
+	qsp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	qfoot.add_child(qsp)
+	var qx := _btn(qfoot, "✕", func(): q_menu_panel.visible = false; build_panel.visible = false)
+	qx.add_theme_color_override("font_color", Color(0.90,0.12,0.08))
+	qx.add_theme_font_size_override("font_size", 30)
+	qx.custom_minimum_size = Vector2(56, 44)
 	# Build panel (plan menu kept, parchment, above bottom strip).
 	build_panel = PanelContainer.new()
 	build_panel.position = Vector2(12, 52)
@@ -801,8 +866,9 @@ func _build_ui() -> void:
 	ui_layer.add_child(build_panel)
 	var bv := VBoxContainer.new()
 	build_panel.add_child(bv)
-	var bl := _chunky(Label.new(), 18, Color(0.45,0.28,0.12))
+	var bl := _chunky(Label.new(), 26, Color(1.0,0.82,0.10))
 	bl.text = "BUILD"
+	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bv.add_child(bl)
 	var bscroll := ScrollContainer.new()
 	bscroll.custom_minimum_size = Vector2(440, 300)
@@ -843,6 +909,7 @@ func _build_ui() -> void:
 	var brow := HBoxContainer.new()
 	bv.add_child(brow)
 	var okb := _btn(brow, "✓", func(): build_panel.visible = false)
+	var bsp := Control.new(); bsp.size_flags_horizontal = Control.SIZE_EXPAND_FILL; brow.add_child(bsp)
 	okb.add_theme_color_override("font_color", Color(0.10,0.70,0.18))
 	okb.add_theme_font_size_override("font_size", 26)
 	var xb := _btn(brow, "X", func(): build_mode = ""; build_panel.visible = false; _refresh_hud())
@@ -4783,14 +4850,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			select_now=mm.position; queue_redraw()
 
 func _toggle_toolbar() -> void:
-	# Q toolbar (live original): BUILD / CALL TO ARMS! / FORM UP /
-	# VILLAGERS / INFO: NONE on the red-brown menu strip.
+	# Q menu (screenshot): parchment bar, yellow BUILD title,
+	# 5 square icons, green check / red X corners.
 	if not in_game: return
-	toolbar_panel.visible = not toolbar_panel.visible
-	if toolbar_panel.visible:
-		toolbar_panel.add_theme_stylebox_override("panel",
-			_parchment(Color(0.62,0.30,0.20,0.97)))
-		_say("BUILD · CALL TO ARMS! · FORM UP · VILLAGERS · INFO: NONE")
+	q_menu_panel.visible = not q_menu_panel.visible
+	if q_menu_panel.visible:
+		q_menu_title.text = "BUILD"
 
 func _place_build_mode(world: Vector2) -> void:
 	var t := _world_to_tile(world)
