@@ -1,0 +1,9 @@
+Manifest-Version: 1.0
+MIDlet-Name: Prehistoric Tribes
+MIDlet-Version: 1.0.0
+MIDlet-Vendor: Waiz Kuruni Ahmed Zisan
+MIDlet-1: Prehistoric Tribes, /icon.png, game.TribesMIDlet
+MIDlet-Icon: /icon.png
+MicroEdition-Profile: MIDP-2.0
+MicroEdition-Configuration: CLDC-1.0
+
